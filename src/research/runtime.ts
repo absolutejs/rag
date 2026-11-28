@@ -365,7 +365,12 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
           // Plans are reported by generate or its evidence fallback, once the
           // recovery decision is known. Other operation reporting is unchanged.
           if (kind !== "plan")
-            config.onError?.({ runId: result.id, phase: kind, error });
+            config.onError?.({
+              runId: result.id, phase: kind, error,
+              ...(kind === "read" && isWebReadError(error) ? {
+                read: { ...webReadDiagnostics(error.diagnostics ?? {}), code: error.code },
+              } : {}),
+            });
         } catch {
           /* Diagnostics must not change settlement. */
         }
@@ -623,6 +628,15 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
             http_error: "Page returned an HTTP error",
             reader_unavailable: "Website reader unavailable",
             fetch_failed: "Page could not be retrieved",
+            tls_error: "Website certificate could not be verified",
+            dns_not_found: "Website hostname was not found",
+            dns_unavailable: "Website DNS lookup unavailable",
+            connection_failed: "Website connection failed",
+            response_decode_failed: "Website response could not be decoded",
+            response_headers_too_large: "Website headers exceeded the safe read limit",
+            response_body_too_large: "Website response exceeded the safe read limit",
+            redirect_limit: "Website exceeded the redirect limit",
+            no_readable_content: "Page had no readable content",
             timeout: "Page retrieval timed out",
             renderer_timeout: "Browser navigation timed out",
             renderer_disconnected: "Browser disconnected",
@@ -636,10 +650,12 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
                 }
               : {}),
           };
-          if (!isWebReadError(error) || !messages[error.code]) throw error;
-          readDiagnostics = error.diagnostics
-            ? webReadDiagnostics(error.diagnostics)
-            : undefined;
+          if (!isWebReadError(error)) throw error;
+          // Keep diagnostic identity even for fatal/unknown typed failures.
+          // Never relax TLS, public-network policy, cancellation or accounting.
+          error.diagnostics = webReadDiagnostics({ ...error.diagnostics, url });
+          if (!messages[error.code]) throw error;
+          readDiagnostics = error.diagnostics;
           return {
             status: "error" as const,
             url,

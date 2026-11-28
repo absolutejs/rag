@@ -1104,6 +1104,9 @@ test("explicit blocked-source isolation keeps the destination blocked and exclud
       code: "blocked_address",
       message: "Source unavailable (blocked_address)",
       read: {
+        url: blocked.url,
+        finalUrl: undefined,
+        method: undefined,
         attempts: [],
         failure: { stage: "dns", blockReason: "ipv4_private", redirectHop: 1 },
       },
@@ -1370,4 +1373,46 @@ test("terminal planner failure is reported once without a recovery claim", async
     expect(errors).toHaveLength(1);
     expect(errors[0].recovery).toBeUndefined();
   }
+});
+
+
+describe("source transport failures preserve useful research", () => {
+  for (const code of ["tls_error", "dns_not_found", "dns_unavailable", "connection_failed", "response_decode_failed", "response_headers_too_large", "response_body_too_large", "redirect_limit", "no_readable_content"]) {
+    test(code, async () => {
+      const { WebReadError } = await import("../src/web/transport");
+      const events: Parameters<NonNullable<Parameters<typeof createResearch>[0]["onError"]>>[0][] = [];
+      const outcomes: string[] = [];
+      const runtime = createResearch({
+        search: search(), model: "fixture",
+        provider: model([{ queries: [], urls: [source.url], done: true }, { name: "Example" }, modelReview]),
+        reader: async () => { throw new WebReadError(code, "secret provider details", {
+          attempts: [], failure: { stage: "request", transportCode: "CERT_HAS_EXPIRED" },
+        }); },
+        onError: event => { events.push(event); },
+        admit: async () => ({ settle: async outcome => { outcomes.push(outcome.status); } }),
+      });
+      const result = await runtime.extract({ schema: Type.Object({ name: Type.String() }) }, { query: "Example launch" });
+      expect(result.fields[0]?.verdict).toBe("supported");
+      expect(result.sourceFailures?.[0]?.code).toBe(code);
+      expect(result.sourceFailures?.[0]?.url).toBe(source.url);
+      expect(events[0]?.read?.failure?.transportCode).toBe("CERT_HAS_EXPIRED");
+      expect(events[0]?.read?.url).toBe(source.url);
+      expect(outcomes.every(status => status === "fulfilled")).toBe(true);
+      expect(JSON.stringify(result)).not.toContain("secret provider details");
+    });
+  }
+  test("unknown typed failures retain sanitized URL diagnostics without recovery", async () => {
+    const { WebReadError } = await import("../src/web/transport");
+    const events: Parameters<NonNullable<Parameters<typeof createResearch>[0]["onError"]>>[0][] = [];
+    const runtime = createResearch({ search: search(), model: "fixture",
+      provider: model([{ queries: [], urls: [source.url], done: true }]),
+      reader: async () => { throw new WebReadError("accounting_failure", "fatal"); },
+      onError: event => { events.push(event); },
+    });
+    const result = await runtime.extract({ schema: Type.Object({ name: Type.String() }) }, { query: "Example launch" });
+    expect(result.fields).toHaveLength(0);
+    expect(result.failure?.phase).toBe("read");
+    expect(events[0]?.read?.url).toBe(source.url);
+    expect(events[0]?.read?.code).toBe("accounting_failure");
+  });
 });
