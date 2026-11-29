@@ -6,6 +6,19 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "Report bounded schema repair outcomes with private validation hashes and attempt diagnostics; preserve terminal failures and accounting guards.",
+					"symbols": [
+						"ResearchConfig"
+					]
+				}
+			],
+			"date": "2026-11-29",
+			"version": "0.24.18"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "Continue research after TLS, DNS and response transport failures while preserving source diagnostics and certificate verification."
 				}
 			],

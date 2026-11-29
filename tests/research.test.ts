@@ -761,6 +761,16 @@ test("schema repair is bounded, separately admitted, and retains diagnostic caus
     result.operations.filter((operation) => operation.kind === "extract"),
   ).toHaveLength(2);
   expect(JSON.stringify(calls[2].messages)).toContain("/name");
+  expect(errors).toHaveLength(1);
+  expect(errors[0].recovery).toBe("schema_repaired");
+  expect(errors[0].validation).toMatchObject({
+    attempt: 1,
+    maxAttempts: 2,
+    outcome: "repaired",
+    valueType: "object",
+  });
+  expect(errors[0].validation.valueHash).toMatch(/^[a-f0-9]{64}$/);
+  expect(JSON.stringify(errors[0].validation)).not.toContain("123");
   expect(errors[0].phase).toBe("extract");
   expect(errors[0].error.message).toContain("Invalid extract output");
   expect(JSON.stringify(result)).not.toContain("123");
@@ -797,8 +807,10 @@ test("repair cannot bypass admission or retry an accounting failure", async () =
 test("invalid output gets at most one repair by default and may disable repair", async () => {
   for (const validationRepairs of [0, 1]) {
     const calls: any[] = [];
+    const errors: any[] = [];
     const runtime = createResearch({
       search: search(),
+      onError: (event) => errors.push(event),
       model: "fixture",
       validationRepairs,
       provider: model([plan, { name: 123 }, { name: 456 }], calls),
@@ -810,6 +822,12 @@ test("invalid output gets at most one repair by default and may disable repair",
     expect(calls).toHaveLength(2 + validationRepairs);
     expect(result.limitations).toContain("Invalid extract output");
     expect(result.data).toBeNull();
+    expect(errors).toHaveLength(1 + validationRepairs);
+    expect(
+      errors.every(
+        (event) => !event.recovery && event.validation.outcome === "failed",
+      ),
+    ).toBe(true);
   }
 });
 
@@ -1375,41 +1393,80 @@ test("terminal planner failure is reported once without a recovery claim", async
   }
 });
 
-
 describe("source transport failures preserve useful research", () => {
-  for (const code of ["tls_error", "dns_not_found", "dns_unavailable", "connection_failed", "response_decode_failed", "response_headers_too_large", "response_body_too_large", "redirect_limit", "no_readable_content"]) {
+  for (const code of [
+    "tls_error",
+    "dns_not_found",
+    "dns_unavailable",
+    "connection_failed",
+    "response_decode_failed",
+    "response_headers_too_large",
+    "response_body_too_large",
+    "redirect_limit",
+    "no_readable_content",
+  ]) {
     test(code, async () => {
       const { WebReadError } = await import("../src/web/transport");
-      const events: Parameters<NonNullable<Parameters<typeof createResearch>[0]["onError"]>>[0][] = [];
+      const events: Parameters<
+        NonNullable<Parameters<typeof createResearch>[0]["onError"]>
+      >[0][] = [];
       const outcomes: string[] = [];
       const runtime = createResearch({
-        search: search(), model: "fixture",
-        provider: model([{ queries: [], urls: [source.url], done: true }, { name: "Example" }, modelReview]),
-        reader: async () => { throw new WebReadError(code, "secret provider details", {
-          attempts: [], failure: { stage: "request", transportCode: "CERT_HAS_EXPIRED" },
-        }); },
-        onError: event => { events.push(event); },
-        admit: async () => ({ settle: async outcome => { outcomes.push(outcome.status); } }),
+        search: search(),
+        model: "fixture",
+        provider: model([
+          { queries: [], urls: [source.url], done: true },
+          { name: "Example" },
+          modelReview,
+        ]),
+        reader: async () => {
+          throw new WebReadError(code, "secret provider details", {
+            attempts: [],
+            failure: { stage: "request", transportCode: "CERT_HAS_EXPIRED" },
+          });
+        },
+        onError: (event) => {
+          events.push(event);
+        },
+        admit: async () => ({
+          settle: async (outcome) => {
+            outcomes.push(outcome.status);
+          },
+        }),
       });
-      const result = await runtime.extract({ schema: Type.Object({ name: Type.String() }) }, { query: "Example launch" });
+      const result = await runtime.extract(
+        { schema: Type.Object({ name: Type.String() }) },
+        { query: "Example launch" },
+      );
       expect(result.fields[0]?.verdict).toBe("supported");
       expect(result.sourceFailures?.[0]?.code).toBe(code);
       expect(result.sourceFailures?.[0]?.url).toBe(source.url);
       expect(events[0]?.read?.failure?.transportCode).toBe("CERT_HAS_EXPIRED");
       expect(events[0]?.read?.url).toBe(source.url);
-      expect(outcomes.every(status => status === "fulfilled")).toBe(true);
+      expect(outcomes.every((status) => status === "fulfilled")).toBe(true);
       expect(JSON.stringify(result)).not.toContain("secret provider details");
     });
   }
   test("unknown typed failures retain sanitized URL diagnostics without recovery", async () => {
     const { WebReadError } = await import("../src/web/transport");
-    const events: Parameters<NonNullable<Parameters<typeof createResearch>[0]["onError"]>>[0][] = [];
-    const runtime = createResearch({ search: search(), model: "fixture",
+    const events: Parameters<
+      NonNullable<Parameters<typeof createResearch>[0]["onError"]>
+    >[0][] = [];
+    const runtime = createResearch({
+      search: search(),
+      model: "fixture",
       provider: model([{ queries: [], urls: [source.url], done: true }]),
-      reader: async () => { throw new WebReadError("accounting_failure", "fatal"); },
-      onError: event => { events.push(event); },
+      reader: async () => {
+        throw new WebReadError("accounting_failure", "fatal");
+      },
+      onError: (event) => {
+        events.push(event);
+      },
     });
-    const result = await runtime.extract({ schema: Type.Object({ name: Type.String() }) }, { query: "Example launch" });
+    const result = await runtime.extract(
+      { schema: Type.Object({ name: Type.String() }) },
+      { query: "Example launch" },
+    );
     expect(result.fields).toHaveLength(0);
     expect(result.failure?.phase).toBe("read");
     expect(events[0]?.read?.url).toBe(source.url);

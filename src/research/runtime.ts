@@ -364,12 +364,19 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
         try {
           // Plans are reported by generate or its evidence fallback, once the
           // recovery decision is known. Other operation reporting is unchanged.
-          if (kind !== "plan")
+          if (kind !== "plan" && kind !== "extract" && kind !== "review")
             config.onError?.({
-              runId: result.id, phase: kind, error,
-              ...(kind === "read" && isWebReadError(error) ? {
-                read: { ...webReadDiagnostics(error.diagnostics ?? {}), code: error.code },
-              } : {}),
+              runId: result.id,
+              phase: kind,
+              error,
+              ...(kind === "read" && isWebReadError(error)
+                ? {
+                    read: {
+                      ...webReadDiagnostics(error.diagnostics ?? {}),
+                      code: error.code,
+                    },
+                  }
+                : {}),
             });
         } catch {
           /* Diagnostics must not change settlement. */
@@ -394,6 +401,30 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
     ): Promise<ResearchStatic<Schema>> => {
       let repair: { invalidValue: unknown; diagnostics: string } | undefined;
       const attempts = kind === "plan" ? 0 : validationRepairs;
+      const failures: {
+        error: unknown;
+        validation: NonNullable<
+          Parameters<NonNullable<ResearchConfig["onError"]>>[0]["validation"]
+        >;
+      }[] = [];
+      const report = (repaired: boolean) => {
+        for (const failure of failures) {
+          try {
+            config.onError?.({
+              runId: result.id,
+              phase: kind,
+              error: failure.error,
+              ...(repaired ? { recovery: "schema_repaired" as const } : {}),
+              validation: {
+                ...failure.validation,
+                outcome: repaired ? "repaired" : "failed",
+              },
+            });
+          } catch {
+            /* Diagnostics must not change recovery or settlement. */
+          }
+        }
+      };
       for (let attempt = 0; attempt <= attempts; attempt++) {
         let validationFailure: typeof repair;
         let validationError: Error | undefined;
@@ -445,12 +476,34 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
               }),
             (value) => ({ usage: value.usage }),
           );
+          report(true);
           return generated.object;
         } catch (error) {
           const failedValidation = causedBy(error, validationError);
-          if (
-            kind === "plan" &&
-            !(retainPlanEvidence && failedValidation && !signal.aborted)
+          if (kind !== "plan" && failedValidation && validationFailure) {
+            failures.push({
+              error,
+              validation: {
+                attempt: attempt + 1,
+                maxAttempts: attempts + 1,
+                diagnostics: validationFailure.diagnostics,
+                valueHash: await researchKey(validationFailure.invalidValue),
+                valueType:
+                  validationFailure.invalidValue === null
+                    ? "null"
+                    : Array.isArray(validationFailure.invalidValue)
+                      ? "array"
+                      : typeof validationFailure.invalidValue,
+                outcome: "failed",
+              },
+            });
+          } else if (
+            !(
+              kind === "plan" &&
+              retainPlanEvidence &&
+              failedValidation &&
+              !signal.aborted
+            )
           ) {
             try {
               config.onError?.({ runId: result.id, phase: kind, error });
@@ -464,6 +517,7 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
             signal.aborted ||
             attempt >= attempts
           ) {
+            report(false);
             if (failedValidation)
               throw new Error(`Invalid ${kind} output`, { cause: error });
             throw error;
@@ -633,8 +687,10 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
             dns_unavailable: "Website DNS lookup unavailable",
             connection_failed: "Website connection failed",
             response_decode_failed: "Website response could not be decoded",
-            response_headers_too_large: "Website headers exceeded the safe read limit",
-            response_body_too_large: "Website response exceeded the safe read limit",
+            response_headers_too_large:
+              "Website headers exceeded the safe read limit",
+            response_body_too_large:
+              "Website response exceeded the safe read limit",
             redirect_limit: "Website exceeded the redirect limit",
             no_readable_content: "Page had no readable content",
             timeout: "Page retrieval timed out",

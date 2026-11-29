@@ -158,7 +158,16 @@ export type ResearchConfig = {
     phase: ResearchOperation;
     error: unknown;
     /** The malformed follow-up plan was dropped; extraction continues from retained sources. This does not assert final task success. */
-    recovery?: "continued_with_retrieved_evidence";
+    recovery?: "continued_with_retrieved_evidence" | "schema_repaired";
+    /** Validation diagnostics contain no rejected source text or field values. */
+    validation?: {
+      attempt: number;
+      maxAttempts: number;
+      diagnostics: string;
+      valueHash: string;
+      valueType: string;
+      outcome: "repaired" | "failed";
+    };
     /** Present for a completed source read failure; excludes URL secrets and page content. */
     read?: import("../web/transport").WebReadDiagnostics & { code: string };
   }) => void;
