@@ -1,3 +1,4 @@
+export { inspectBoundedPDF, RAGPDFSafetyError, type BoundedPDFOptions } from "./ingestion/boundedPDF";
 export {
   RAGPDFIncompleteError,
   type RAGPDFCheckpoint,

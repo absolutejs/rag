@@ -247,3 +247,31 @@ Blank pages are skipped; an entirely unreadable document is rejected.
 ## Web research workflows
 
 See [RESEARCH.md](./RESEARCH.md) for the research plugin, six framework flows, schema extraction, field evidence review, company discovery, durable batches, monitoring, spending policy, agent tools, and evaluation.
+
+
+### Bounded PDF inspection (Bun on Linux)
+
+`inspectBoundedPDF(path, options)` reads a stored PDF through Poppler subprocesses,
+not an in-process JavaScript PDF parser. Install `poppler-utils` and `util-linux`
+(`/usr/bin/prlimit`) on the host. Missing tools fail explicitly; there is no
+unbounded fallback. Subprocesses receive only PATH and locale settings.
+
+Defaults: 100 MiB input, 10,000 pages, 512 MiB address space per process,
+30 seconds wall time and CPU time per command, 4 MiB captured output, and
+16 MiB output files. `renderPage` produces a PNG at most 1600 pixels on its
+longest side. `readPage` returns native text and `needsOCR`; exactly white
+pages do not require OCR, while image-bearing or vector-only content does.
+These are processing safeguards, not a claim that every file below the size
+limit is valid or inexpensive.
+
+Hosts must bound concurrent invocations and total extracted text, preserve the
+original, checkpoint completed pages, and obtain any required spending approval
+before OCR. Pass an `AbortSignal` to stop parsing on cancellation or deadline.
+`RAGPDFSafetyError` exposes a classification and sanitized command/limit/timing
+diagnostics without raw document content, filesystem paths or tool stderr.
+
+```ts
+const pdf = await inspectBoundedPDF(savedPath, { signal });
+const first = await pdf.readPage(1);
+// Preserve native text. If needsOCR, obtain approval before paid processing.
+```

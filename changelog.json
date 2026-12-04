@@ -3,6 +3,21 @@
 	"name": "@absolutejs/rag",
 	"releases": [
 		{
+			"version": "0.26.0",
+			"date": "2026-12-04",
+			"changes": [
+				{
+					"kind": "added",
+					"summary": "Inspect and extract PDFs in credential-free, killable Poppler processes with byte, page, output, memory and time budgets; distinguish blank pages, scanned content, password protection and bounded diagnostic failures. Hosts retain ownership of durable storage, OCR approval and metering.",
+					"symbols": [
+						"inspectBoundedPDF",
+						"RAGPDFSafetyError",
+						"BoundedPDFOptions"
+					]
+				}
+			]
+		},
+		{
 			"changes": [
 				{
 					"kind": "fixed",

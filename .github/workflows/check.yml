@@ -27,6 +27,7 @@ jobs:
       - run: bun run test:research-types
       - run: bun run lint
       - run: bunx playwright-core install --with-deps chromium
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils util-linux
       - run: bun test
       - run: bun run build
       - run: bunx absolute-changelog check --offline
