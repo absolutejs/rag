@@ -160,3 +160,34 @@ test("rejects checkpoints from other bytes or providers before trusting cached t
     "does not match",
   );
 });
+
+test("cancellation just after OCR completion retains the paid result before stopping", async () => {
+  const abort = new AbortController();
+  let stored: unknown;
+  const extractor = createRAGPagedPDFExtractor({
+    signal: abort.signal,
+    checkpoints: {
+      load: async () => stored,
+      save: async (checkpoint) => {
+        stored = checkpoint;
+      },
+    },
+    provider: {
+      name: "completed-before-cancel",
+      extractText: () => {
+        abort.abort();
+        return { text: "Completed paid OCR" };
+      },
+    },
+  });
+  await expect(extractor.extract({ data: await mixedPDF() })).rejects.toThrow();
+  expect(stored).toMatchObject({
+    pages: [
+      expect.objectContaining({ page: 1 }),
+      expect.objectContaining({
+        page: 2,
+        text: expect.stringContaining("Completed paid OCR"),
+      }),
+    ],
+  });
+});

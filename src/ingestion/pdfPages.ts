@@ -152,7 +152,8 @@ export const createRAGPagedPDFExtractor = (
                 pageCount: pdf.numPages,
               },
             });
-            options.signal?.throwIfAborted();
+            // A completed provider result must be checkpointed even when the
+            // caller canceled just as it arrived. The next page checks abort.
             const extracted = result.text.trim();
             if (!extracted)
               throw new Error(

@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Checkpoint a completed OCR result when cancellation races with provider completion, then stop before another page; preserve paid evidence for retry.",
+					"symbols": [
+						"createRAGPagedPDFExtractor"
+					]
+				}
+			],
+			"date": "2026-12-04",
+			"version": "0.25.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Preserve completed PDF pages and failed-page native text in typed incomplete errors; add content- and provider-bound checkpoints for explicit retries without repeating completed OCR.",
 					"symbols": [
