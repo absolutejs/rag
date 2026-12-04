@@ -95,3 +95,68 @@ test("blank PDFs are not reported as successfully ingested", async () => {
     "No readable text",
   );
 });
+
+test("retains completed and native evidence on failure and resumes without repeating completed OCR", async () => {
+  const { RAGPDFIncompleteError } =
+    await import("../src/ingestion/pdfCheckpoint");
+  const pdf = await PDFDocument.load(await mixedPDF());
+  const [last] = await pdf.copyPages(pdf, [1]);
+  pdf.addPage(last!);
+  const data = await pdf.save();
+  let stored: unknown;
+  let fail = true;
+  const calls: number[] = [];
+  const extractor = createRAGPagedPDFExtractor({
+    checkpoints: {
+      load: async () => stored,
+      save: async (checkpoint) => {
+        stored = checkpoint;
+      },
+    },
+    provider: {
+      name: "checkpoint-fixture",
+      extractText: (input) => {
+        const page = Number(input.metadata?.pageNumber);
+        calls.push(page);
+        if (page === 4 && fail) throw Error("fixture interruption");
+        return { text: `Scanned page ${page}` };
+      },
+    },
+  });
+  try {
+    await extractor.extract({ data });
+    throw Error("must fail");
+  } catch (error) {
+    expect(error).toBeInstanceOf(RAGPDFIncompleteError);
+    if (!(error instanceof RAGPDFIncompleteError)) throw error;
+    expect(error.checkpoint.pages.map((page) => page.page)).toEqual([1, 2, 3]);
+    expect(error.nativeText).toContain("Embedded header");
+  }
+  fail = false;
+  const result = await extractor.extract({ data });
+  expect(calls).toEqual([2, 4, 4]);
+  expect(Array.isArray(result) && result.length).toBe(4);
+});
+
+test("rejects checkpoints from other bytes or providers before trusting cached text", async () => {
+  const extractor = createRAGPagedPDFExtractor({
+    checkpoints: {
+      load: async () => ({
+        version: 1,
+        fingerprint: "foreign",
+        pageCount: 3,
+        pages: [],
+      }),
+      save: async () => {},
+    },
+    provider: {
+      name: "fixture",
+      extractText: () => {
+        throw Error("must not call");
+      },
+    },
+  });
+  await expect(extractor.extract({ data: await mixedPDF() })).rejects.toThrow(
+    "does not match",
+  );
+});

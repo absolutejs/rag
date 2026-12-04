@@ -5,6 +5,30 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Preserve completed PDF pages and failed-page native text in typed incomplete errors; add content- and provider-bound checkpoints for explicit retries without repeating completed OCR.",
+					"symbols": [
+						"createRAGPagedPDFExtractor",
+						"RAGPDFIncompleteError",
+						"RAGPDFCheckpointStore",
+						"RAGPagedPDFExtractorOptions"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Regenerate equivalent declarations for website status unions and research field key ordering; runtime behavior and accepted types are unchanged.",
+					"symbols": [
+						"readRAGWebsite",
+						"researchLeaves"
+					]
+				}
+			],
+			"date": "2026-12-04",
+			"version": "0.25.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Report bounded schema repair outcomes with private validation hashes and attempt diagnostics; preserve terminal failures and accounting guards.",
 					"symbols": [

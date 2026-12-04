@@ -1,3 +1,9 @@
+import {
+  pdfCheckpointSchema,
+  RAGPDFIncompleteError,
+  type RAGPDFCheckpoint,
+  type RAGPDFCheckpointStore,
+} from "./pdfCheckpoint";
 import type {
   RAGExtractedFileDocument,
   RAGFileExtractor,
@@ -6,6 +12,8 @@ import type {
 
 export type RAGPagedPDFExtractorOptions = {
   provider: RAGOCRProvider;
+  /** Scope the store to the caller. Provider name must change when OCR semantics change. */
+  checkpoints?: RAGPDFCheckpointStore;
   signal?: AbortSignal;
   onProgress?: (progress: {
     page: number;
@@ -37,7 +45,54 @@ export const createRAGPagedPDFExtractor = (
     });
     try {
       const pdf = await task.promise;
+      const digest = new Uint8Array(
+        await crypto.subtle.digest("SHA-256", Uint8Array.from(input.data)),
+      );
+      const fingerprint = `pdf-v1:${options.provider.name}:${Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+      const checkpoint: RAGPDFCheckpoint = {
+        version: 1,
+        fingerprint,
+        pageCount: pdf.numPages,
+        pages: [],
+      };
+      const stored = await options.checkpoints?.load(fingerprint);
+      if (stored !== undefined && stored !== null) {
+        const parsed = pdfCheckpointSchema.parse(stored);
+        if (
+          parsed.fingerprint !== fingerprint ||
+          parsed.pageCount !== pdf.numPages ||
+          parsed.pages.some((page, index) => page.page !== index + 1) ||
+          parsed.pages.length > pdf.numPages
+        )
+          throw new Error(
+            "PDF checkpoint does not match this document or page sequence.",
+          );
+        checkpoint.pages.push(...parsed.pages);
+      }
       const documents: RAGExtractedFileDocument[] = [];
+      const append = (saved: RAGPDFCheckpoint["pages"][number]) => {
+        if (!saved.text) return;
+        documents.push({
+          chunking: input.chunking,
+          contentType: "application/pdf",
+          format: "text",
+          source: input.source ?? input.path ?? input.name ?? "document.pdf",
+          title: input.title,
+          text: saved.text,
+          metadata: {
+            ...input.metadata,
+            fileKind: "pdf",
+            pageNumber: saved.page,
+            pageCount: pdf.numPages,
+            sourceNativeKind: "pdf_page",
+            pdfEvidenceMode: saved.hybrid ? "hybrid" : saved.mode,
+            pdfEvidenceOrigin: saved.mode,
+            ...(saved.mode === "ocr"
+              ? { ocrEngine: options.provider.name }
+              : {}),
+          },
+        });
+      };
       let original: import("pdf-lib").PDFDocument | undefined;
       const imageOperators = new Set([
         OPS.paintImageXObject,
@@ -49,11 +104,23 @@ export const createRAGPagedPDFExtractor = (
         OPS.paintImageMaskXObjectGroup,
       ]);
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-        options.signal?.throwIfAborted();
-        const page = await pdf.getPage(pageNumber);
+        let page: Awaited<ReturnType<typeof pdf.getPage>> | undefined;
+        let nativeText = "";
         try {
+          options.signal?.throwIfAborted();
+          const cached = checkpoint.pages[pageNumber - 1];
+          if (cached) {
+            append(cached);
+            options.onProgress?.({
+              page: pageNumber,
+              pageCount: pdf.numPages,
+              mode: cached.mode,
+            });
+            continue;
+          }
+          page = await pdf.getPage(pageNumber);
           const content = await page.getTextContent();
-          const nativeText = content.items
+          nativeText = content.items
             .map((item) =>
               "str" in item ? `${item.str}${item.hasEOL ? "\n" : " "}` : "",
             )
@@ -98,38 +165,29 @@ export const createRAGPagedPDFExtractor = (
                 : extracted;
             mode = "ocr";
           }
-          if (text)
-            documents.push({
-              chunking: input.chunking,
-              contentType: "application/pdf",
-              format: "text",
-              source:
-                input.source ?? input.path ?? input.name ?? "document.pdf",
-              title: input.title,
-              text,
-              metadata: {
-                ...input.metadata,
-                fileKind: "pdf",
-                pageNumber,
-                pageCount: pdf.numPages,
-                sourceNativeKind: "pdf_page",
-                pdfEvidenceMode: mode === "ocr" && nativeText ? "hybrid" : mode,
-                pdfEvidenceOrigin: mode,
-                ...(mode === "ocr" ? { ocrEngine: options.provider.name } : {}),
-              },
-            });
+          const saved = {
+            page: pageNumber,
+            text,
+            mode,
+            hybrid: mode === "ocr" && Boolean(nativeText),
+          };
+          checkpoint.pages.push(saved);
+          append(saved);
+          await options.checkpoints?.save(structuredClone(checkpoint));
           options.onProgress?.({
             page: pageNumber,
             pageCount: pdf.numPages,
             mode,
           });
         } catch (error) {
-          throw new Error(
-            `Could not completely read PDF page ${pageNumber}: ${error instanceof Error ? error.message : String(error)}`,
-            { cause: error },
+          throw new RAGPDFIncompleteError(
+            structuredClone(checkpoint),
+            pageNumber,
+            nativeText,
+            error,
           );
         } finally {
-          page.cleanup();
+          page?.cleanup();
         }
       }
       if (!documents.length)

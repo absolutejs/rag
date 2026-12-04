@@ -1,4 +1,9 @@
 export {
+  RAGPDFIncompleteError,
+  type RAGPDFCheckpoint,
+  type RAGPDFCheckpointStore,
+} from "./ingestion/pdfCheckpoint";
+export {
   createRAGPagedPDFExtractor,
   type RAGPagedPDFExtractorOptions,
 } from "./ingestion/pdfPages";
