@@ -12,7 +12,45 @@ import {
   prepareRAGDocument,
 } from "../ingestion/ingestion";
 
-export * from "@absolutejs/search/web";
+export {
+  createWebpageReaderClient,
+  createWebsiteReaderClient,
+  extractWebpage,
+  fetchPublicWebResource,
+  isPublicWebAddress,
+  isWebReadError,
+  mapWebsite,
+  parseWebsiteServiceResult,
+  readWebpage,
+  readWebsite,
+  validatePublicWebUrl,
+  WebReadError,
+  webReadDiagnostics,
+  webReadFailureDetails,
+  webTransportFailure,
+} from "@absolutejs/search/web";
+export type {
+  ExtractWebpageOptions,
+  ExtractWebpageResult,
+  MapWebsiteOptions,
+  MapWebsiteResult,
+  ReadWebpageOptions,
+  WebDocumentReader,
+  WebEvidence,
+  WebExtractor,
+  WebFetchOptions,
+  WebFetchResult,
+  WebImage,
+  WebLink,
+  WebMedia,
+  WebReadAttempt,
+  WebReadDiagnostics,
+  WebReadFailureDetails,
+  WebReadResult,
+  WebRedirect,
+  WebRenderer,
+  WebsiteServiceResult,
+} from "@absolutejs/search/web";
 
 /** Reads a document response with rag's loaders (PDF, Office, and the rest). */
 export const readRAGWebDocument: WebDocumentReader = async ({

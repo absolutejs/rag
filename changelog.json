@@ -3,8 +3,60 @@
 	"name": "@absolutejs/rag",
 	"releases": [
 		{
-			"version": "0.26.0",
-			"date": "2026-12-04",
+			"changes": [
+				{
+					"kind": "internal",
+					"summary": "Declaration output lists some union members in a different order (the framework bindings' coverage states); the types are unchanged.",
+					"symbols": [
+						"useRAG",
+						"useRAGGrounding",
+						"useRAGWorkflow",
+						"useRAGStream",
+						"createRAG",
+						"createRAGGrounding"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "Web reading now comes from @absolutejs/search/web. readRAGWebpage, readRAGWebsite and every other @absolutejs/rag/web export keep their names; the rag versions add readRAGWebDocument so PDFs and other documents a URL returns are still read with rag's loaders. Use @absolutejs/search/web directly when you only need to read the web.",
+					"symbols": [
+						"readRAGWebpage",
+						"readRAGWebsite",
+						"researchPlugin",
+						"webIndexPlugin",
+						"WebEvidence",
+						"WebLink",
+						"WebImage",
+						"WebMedia",
+						"WebRedirect",
+						"fetchPublicWebResource",
+						"validatePublicWebUrl",
+						"isPublicWebAddress",
+						"webReadDiagnostics",
+						"webReadFailureDetails",
+						"webTransportFailure",
+						"WebReadError",
+						"isWebReadError",
+						"WebFetchResult",
+						"WebFetchOptions",
+						"WebReadFailureDetails",
+						"WebReadDiagnostics",
+						"WebReadAttempt",
+						"WebReadResult",
+						"WebRenderer",
+						"ReadWebpageOptions",
+						"createWebsiteReaderClient",
+						"parseWebsiteServiceResult",
+						"WebsiteServiceResult",
+						"createWebpageReaderClient",
+						"createPlaywrightWebRenderer"
+					]
+				}
+			],
+			"date": "2026-12-05",
+			"version": "0.26.1"
+		},
+		{
 			"changes": [
 				{
 					"kind": "added",
@@ -15,7 +67,9 @@
 						"BoundedPDFOptions"
 					]
 				}
-			]
+			],
+			"date": "2026-12-04",
+			"version": "0.26.0"
 		},
 		{
 			"changes": [
