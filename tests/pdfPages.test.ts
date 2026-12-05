@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { PDFDocument } from "pdf-lib";
-import { createRAGPagedPDFExtractor } from "../src/ingestion/pdfPages";
+import { createRAGPagedPDFExtractor } from "../src/index";
 import { buildRAGUpsertInputFromUploads } from "../src/ingestion/ingestion";
 
 const mixedPDF = async () => {
@@ -98,7 +98,7 @@ test("blank PDFs are not reported as successfully ingested", async () => {
 
 test("retains completed and native evidence on failure and resumes without repeating completed OCR", async () => {
   const { RAGPDFIncompleteError } =
-    await import("../src/ingestion/pdfCheckpoint");
+    await import("../src/index");
   const pdf = await PDFDocument.load(await mixedPDF());
   const [last] = await pdf.copyPages(pdf, [1]);
   pdf.addPage(last!);

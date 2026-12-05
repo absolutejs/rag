@@ -1,13 +1,13 @@
-export { inspectBoundedPDF, RAGPDFSafetyError, type BoundedPDFOptions } from "./ingestion/boundedPDF";
 export {
-  RAGPDFIncompleteError,
-  type RAGPDFCheckpoint,
-  type RAGPDFCheckpointStore,
-} from "./ingestion/pdfCheckpoint";
-export {
-  createRAGPagedPDFExtractor,
-  type RAGPagedPDFExtractorOptions,
-} from "./ingestion/pdfPages";
+  createPagedPDFExtractor as createRAGPagedPDFExtractor,
+  inspectBoundedPDF,
+  PDFIncompleteError as RAGPDFIncompleteError,
+  PDFSafetyError as RAGPDFSafetyError,
+  type BoundedPDFOptions,
+  type PDFCheckpoint as RAGPDFCheckpoint,
+  type PDFCheckpointStore as RAGPDFCheckpointStore,
+  type PagedPDFExtractorOptions as RAGPagedPDFExtractorOptions,
+} from "@absolutejs/documents";
 export { ragChat, ragChat as ragPlugin } from "./chat/chat";
 export {
   createRAGHTMXConfig,
