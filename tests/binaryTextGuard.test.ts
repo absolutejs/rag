@@ -12,7 +12,7 @@ test("signed image URLs cannot fall through to paid embeddings of binary text", 
       { url: "https://files.test/opaque", contentType: "image/png" },
       async () => new Response(png),
     ),
-  ).rejects.toThrow("No RAG file extractor matched");
+  ).rejects.toThrow("No document extractor matched");
 });
 test("a binary signature with generic MIME cannot be forced through text fallback", async () => {
   await expect(
@@ -23,7 +23,7 @@ test("a binary signature with generic MIME cannot be forced through text fallbac
           headers: { "content-type": "application/octet-stream" },
         }),
     ),
-  ).rejects.toThrow("No RAG file extractor matched");
+  ).rejects.toThrow("No document extractor matched");
 });
 test("registered OCR preserves image text instead of decoding the image bytes", async () => {
   const extractor = createRAGImageOCRExtractor({

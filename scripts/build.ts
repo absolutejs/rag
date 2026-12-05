@@ -23,6 +23,8 @@ const serverBuild = await Bun.build({
     "typebox",
     "typebox/value",
     "@absolutejs/search",
+    "@absolutejs/documents",
+    "@absolutejs/documents/helpers",
     "playwright-core",
     "@absolutejs/egress/transport",
     "elysia",

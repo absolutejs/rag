@@ -9806,7 +9806,7 @@ describe("RAG ingestion helpers", () => {
             extractorRegistry: registry,
             path,
           }),
-        ).rejects.toThrow("No RAG file extractor matched no-default.txt");
+        ).rejects.toThrow("No document extractor matched no-default.txt");
       },
     );
   });

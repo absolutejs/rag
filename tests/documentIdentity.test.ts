@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts } from "pdf-lib";
-import { createRAGPagedPDFExtractor } from "../src/ingestion/pdfPages";
+import { createRAGPagedPDFExtractor } from "../src/index";
 import { expect, test } from "bun:test";
 import { buildRAGUpsertInputFromUploads, prepareRAGDocument } from "../src/ingestion/ingestion";
 
