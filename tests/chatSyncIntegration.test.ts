@@ -112,3 +112,44 @@ test("a snapshot edit and deletion remove superseded documents only from that so
   expect(records.size).toBe(1);
   expect([...records.values()][0]?.metadata?.syncSourceId).toBe("account-B");
 });
+
+test("finishing a resumed mailbox scan preserves documents from earlier pages", async () => {
+  const { createRAGEmailSyncSource } = await import("../src/sync/sync");
+  const source = createRAGEmailSyncSource({
+    id: "mail",
+    label: "Mail",
+    client: {
+      listMessages: ({ cursor } = {}) => {
+        expect(cursor).toBe("last");
+        return { messages: [] };
+      },
+    },
+  });
+  const collection = createRAGCollection({
+    store: createInMemoryRAGStore({ dimensions: 8 }),
+  });
+  const deleted: string[] = [];
+  await source.sync({
+    collection,
+    sourceRecord: {
+      id: "mail",
+      label: "Mail",
+      kind: "email",
+      status: "idle",
+      metadata: { resumeNextCursor: "last" },
+    },
+    listDocuments: () => [
+      {
+        id: "prior",
+        title: "Prior",
+        source: "prior",
+        metadata: { syncSourceId: "mail", syncKey: "prior" },
+      },
+    ],
+    deleteDocument: (id) => {
+      deleted.push(id);
+      return true;
+    },
+  });
+  expect(deleted).toEqual([]);
+});

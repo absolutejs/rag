@@ -903,9 +903,9 @@ const reconcileManagedDocuments = async (input: {
         ] as const,
     ),
   );
-  const staleDocuments = managedDocuments.filter(
-    (document) => !nextDocumentIds.has(document.id),
-  );
+  const staleDocuments = input.allowDeletions === false
+    ? []
+    : managedDocuments.filter((document) => !nextDocumentIds.has(document.id));
   const changedPrepared = prepared.filter((document) => {
     const existing = existingById.get(document.documentId);
     if (!existing) {
@@ -3216,11 +3216,14 @@ export const createRAGEmailSyncSource = (
         options.resumeFromLastCursor === false
           ? undefined
           : getSyncMetadataString(sourceRecord?.metadata, "resumeNextCursor");
+      const startedAtBeginning = !cursor;
+      const visited = new Set<string>();
       const messages: RAGEmailSyncMessage[] = [];
       let pageCount = 0;
       let nextCursor: string | undefined;
 
       for (;;) {
+        if (cursor) visited.add(cursor);
         const response = await options.client.listMessages({
           cursor,
           maxResults: options.maxResults,
@@ -3228,6 +3231,7 @@ export const createRAGEmailSyncSource = (
         pageCount += 1;
         messages.push(...response.messages);
         nextCursor = response.nextCursor;
+        if (nextCursor && visited.has(nextCursor)) throw new Error("Email listing returned a repeated cursor");
         if (!response.nextCursor) {
           break;
         }
@@ -3245,6 +3249,7 @@ export const createRAGEmailSyncSource = (
         nextCursor,
         pageCount,
         complete: !nextCursor,
+        startedAtBeginning,
       };
     })();
     const messageDocuments: RAGIngestDocument[] = listed.messages.map(
@@ -3370,7 +3375,7 @@ export const createRAGEmailSyncSource = (
       documents: managedDocuments,
       listDocuments,
       sourceId: options.id,
-      allowDeletions: listed.complete,
+      allowDeletions: listed.startedAtBeginning && listed.complete,
     });
 
     return {
