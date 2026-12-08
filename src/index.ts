@@ -319,6 +319,7 @@ export {
   createRAGSiteDiscoverySyncSource,
   createRAGSitemapSyncSource,
   createRAGStaticEmailSyncClient,
+  createRAGSnapshotSyncSource,
   previewRAGSyncConflictResolutions,
   previewRAGSyncExtractionRecovery,
   resolveRAGSyncExtractionRecovery,
@@ -549,3 +550,5 @@ export {
 } from "./retrieval/originalTextTools";
 
 export { createRAGQuoteReferences } from "./retrieval/quoteReferences";
+
+export { createRAGSourceSchedule, runRAGSourceJob } from "./sync/schedule";

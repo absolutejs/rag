@@ -275,3 +275,23 @@ const pdf = await inspectBoundedPDF(savedPath, { signal });
 const first = await pdf.readPage(1);
 // Preserve native text. If needsOCR, obtain approval before paid processing.
 ```
+
+### Indexing committed chat history
+
+Use createRAGSnapshotSyncSource with a stable ID per linked account. Bind readDocuments to a complete, authorized store snapshot. Listing and deletion must be enabled on the index so redacted or removed messages disappear. A failed or partial read must throw before returning a snapshot. The host supplies the access-controlled collection used for retrieval.
+
+```ts
+const source = createRAGSnapshotSyncSource({
+  id: JSON.stringify([account.provider, account.connectionId]),
+  label: "Chat history",
+  readDocuments: async () => (await store.listMessages(account)).flatMap(message =>
+    message.text ? [{
+      id: JSON.stringify([message.conversationId, message.id]),
+      text: message.text,
+      metadata: { conversationId: message.conversationId, sentAt: message.sentAt.toISOString() },
+    }] : []
+  ),
+});
+```
+
+Register createRAGSourceSchedule({name, pattern, sourceId, enqueue}) with Sync. The enqueue callback submits the source ID to the host queue. Its worker calls runRAGSourceJob(manager, sourceId), which waits for ingestion and propagates failures. Standalone hosts can keep using createRAGSyncScheduler.

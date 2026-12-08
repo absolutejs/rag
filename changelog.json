@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Share mailbox readers with Email and support indexing committed chat messages using Sync schedules."
+				}
+			],
+			"date": "2026-12-08",
+			"version": "0.28.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "internal",
 					"summary": "Declaration output lists some object members in a different order (filter and format options in the framework bindings, researchLeaves' picked keys); the types are unchanged.",
 					"symbols": [

@@ -3138,6 +3138,56 @@ export const createRAGStorageSyncSource = (
   },
 });
 
+/** Read a complete, committed snapshot scoped to this source. A rejected read preserves the index. */
+export const createRAGSnapshotSyncSource = (options: {
+  id: string;
+  label: string;
+  readDocuments: () => Promise<
+    ReadonlyArray<RAGIngestDocument & { id: string }>
+  >;
+}): RAGSyncSourceDefinition => ({
+  id: options.id,
+  label: options.label,
+  kind: "custom",
+  sync: async ({ collection, listDocuments, deleteDocument }) => {
+    if (!listDocuments || !deleteDocument)
+      throw new Error("Snapshot sync requires index listing and deletion");
+    const snapshot = await options.readDocuments();
+    const keys = new Set<string>();
+    const documents = snapshot.map((document) => {
+      if (!document.id || keys.has(document.id))
+        throw new Error("Expected unique snapshot document IDs");
+      keys.add(document.id);
+      const id = createHash("sha256")
+        .update(
+          JSON.stringify([
+            options.id,
+            document.id,
+            createSyncFingerprint(document),
+          ]),
+        )
+        .digest("hex");
+      return toManagedSyncDocument(
+        options.id,
+        { ...document, id },
+        document.id,
+      );
+    });
+    const result = await reconcileManagedDocuments({
+      collection,
+      sourceId: options.id,
+      documents,
+      listDocuments,
+      deleteDocument,
+    });
+    return {
+      chunkCount: result.chunkCount,
+      documentCount: result.documentCount,
+      reconciliation: result.reconciliation,
+    };
+  },
+});
+
 export const createRAGStaticEmailSyncClient = (input: {
   messages: RAGEmailSyncMessage[];
 }): RAGEmailSyncClient => ({
