@@ -1,11 +1,11 @@
 {
   "name": "@absolutejs/rag",
-  "version": "0.28.0",
+  "version": "0.28.1",
   "homepage": "https://github.com/absolutejs/rag",
   "bugs": {
     "url": "https://github.com/absolutejs/rag/issues"
   },
-  "license": "BSL-1.1",
+  "license": "BUSL-1.1",
   "description": "Standalone RAG ingestion, sync, retrieval, evaluation, clients, and framework adapters extracted from AbsoluteJS",
   "repository": {
     "type": "git",
