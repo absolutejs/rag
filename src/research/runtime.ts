@@ -9,7 +9,7 @@ import {
   type SearchResult,
   type SearchSource,
 } from "@absolutejs/search";
-import { Type } from "@sinclair/typebox";
+import { Type } from "typebox";
 import {
   normalizeReviewEcho,
   checkResearchValue,

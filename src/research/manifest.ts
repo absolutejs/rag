@@ -1,5 +1,5 @@
 import { defineManifest, toolFactory } from "@absolutejs/manifest";
-import { Type } from "@sinclair/typebox";
+import { Type } from "typebox";
 import type { ResearchConfig, ResearchRuntime } from "./types";
 const tool = toolFactory<ResearchRuntime>();
 export const researchManifest = defineManifest<
