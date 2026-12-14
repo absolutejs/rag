@@ -5,14 +5,6 @@ import { mkdir, readFile, readdir } from "node:fs/promises";
 import { writeFileAtomic } from "../internal/atomicWrite";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 
-// Opportunistic HTTP/2 multiplexing for outbound HTTPS (Bun 1.3.14+).
-// Sync hits many same-origin URLs per crawl (sitemap of N URLs, RSS feed
-// items, etc.) — multiplexing eliminates per-request handshake. The
-// `protocol` option lands in @types/bun 1.3.14; widen locally for now.
-// Hard-skip on non-HTTPS — Bun's h2 client throws HTTP2Unsupported on h2c.
-type H2Init = RequestInit & { protocol?: "http2" };
-const h2IfHttps = (url: string): H2Init =>
-  url.startsWith("https://") ? { protocol: "http2" } : {};
 import type {
   CreateRAGSyncManagerOptions,
   RAGChunkingOptions,
@@ -2231,7 +2223,6 @@ const loadDiscoveredGitHubRepositoryFiles = async (input: {
       repo: input.repo,
     });
     const response = await fetch(requestURL, {
-      ...h2IfHttps(requestURL),
       headers: input.requestHeaders,
     });
     if (!response.ok) {

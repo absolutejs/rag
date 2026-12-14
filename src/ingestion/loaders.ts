@@ -34,15 +34,41 @@ import {
 import { readFile, readdir } from "node:fs/promises";
 import { basename, extname, join, relative, resolve } from "node:path";
 
-// Opportunistic HTTP/2 multiplexing for outbound HTTPS (Bun 1.3.14+).
-// URL-source ingestion may receive a batch of same-origin URLs;
-// multiplexing eliminates per-request handshake. The `protocol` option
-// lands in @types/bun 1.3.14; widen locally for now. Hard-skip on
-// non-HTTPS — Bun's h2 client throws HTTP2Unsupported on h2c.
-type H2Init = RequestInit & { protocol?: "http2" };
+// Let fetch negotiate the transport. Bun's explicit http2 option rejects
+// HTTPS origins that only serve HTTP/1.1, including some signed object URLs.
+const documentSource = (url: string) => {
+  const parsed = new URL(url);
+  if (
+    !parsed.username &&
+    !parsed.password &&
+    !Array.from(parsed.searchParams.keys()).some((key) =>
+      /^(?:x-amz-.+|x-goog-.+|signature|sig|token|access_token|api_key|key-pair-id)$/i.test(
+        key,
+      ),
+    )
+  )
+    return url;
+  return parsed.origin + parsed.pathname;
+};
 
-const h2IfHttps = (url: string): H2Init =>
-  url.startsWith("https://") ? { protocol: "http2" } : {};
+const readDocument = async (
+  url: string,
+  request: (url: string) => Promise<Response> = (target) => fetch(target),
+) => {
+  const source = documentSource(url);
+  const failure = "Failed to fetch RAG URL " + source;
+  const onFailure = (error: unknown): never => {
+    // Runtime errors may include the full presigned URL, even in the cause.
+    if (source === url) throw error;
+    throw new Error(failure);
+  };
+  const response = await Promise.resolve()
+    .then(() => request(url))
+    .catch(onFailure);
+  if (!response.ok) throw new Error(failure + ": " + response.status);
+  const data = new Uint8Array(await response.arrayBuffer().catch(onFailure));
+  return { response, data, source };
+};
 
 export const loadRAGDocumentFile = async (
   input: RAGDocumentFileInput,
@@ -69,22 +95,14 @@ export const loadRAGDocumentFile = async (
 
 export const loadRAGDocumentFromURL = async (
   input: RAGDocumentUrlInput,
-  fetchURL: (url: string) => Promise<Response> = (url) =>
-    fetch(url, h2IfHttps(url)),
+  fetchURL?: (url: string) => Promise<Response>,
 ): Promise<RAGIngestDocument> => {
   const url = input.url.trim();
   if (!url) {
     throw new Error("RAG URL is required");
   }
 
-  const response = await fetchURL(url);
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch RAG URL ${url}: ${response.status} ${response.statusText}`,
-    );
-  }
-
-  const data = new Uint8Array(await response.arrayBuffer());
+  const { response, data, source } = await readDocument(url, fetchURL);
   const documents = await extractRAGFileDocuments(
     {
       chunking: input.chunking,
@@ -100,7 +118,7 @@ export const loadRAGDocumentFromURL = async (
         inferFormatFromUrl(url),
       metadata: input.metadata,
       name: basename(new URL(url).pathname),
-      source: input.source ?? url,
+      source: input.source ?? source,
       title: input.title,
     },
     input.extractors,
@@ -159,14 +177,7 @@ export const loadRAGDocumentsFromURLs = async (
         throw new Error("RAG URL is required");
       }
 
-      const response = await fetch(url, h2IfHttps(url));
-      if (!response.ok) {
-        throw new Error(
-          `Failed to fetch RAG URL ${url}: ${response.status} ${response.statusText}`,
-        );
-      }
-
-      const data = new Uint8Array(await response.arrayBuffer());
+      const { response, data, source } = await readDocument(url);
       const loaded = await loadExtractedDocuments(
         {
           chunking: urlInput.chunking,
@@ -185,7 +196,7 @@ export const loadRAGDocumentsFromURLs = async (
             inferFormatFromUrl(url),
           metadata: urlInput.metadata,
           name: basename(new URL(url).pathname),
-          source: urlInput.source ?? url,
+          source: urlInput.source ?? source,
           title: urlInput.title,
         },
         urlInput.extractors ?? input.extractors,
@@ -196,7 +207,7 @@ export const loadRAGDocumentsFromURLs = async (
         ...document,
         metadata: mergeMetadata(
           document.metadata,
-          { sourceUrl: urlInput.url },
+          { sourceUrl: source },
           input.baseMetadata,
         ),
       }));
