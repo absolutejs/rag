@@ -1,4 +1,5 @@
 import { webReadDiagnostics } from "../web/transport";
+import { recordRAGFailure, recordRAGSuccess } from "../healthLog";
 import { researchKey } from "./store";
 import { selectResearchExcerpts } from "./sourceExcerpts";
 import { createResearchBudgetAdmission } from "./budget";
@@ -179,6 +180,7 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
     ? withSearchCache(config.search, config.cache)
     : config.search;
 
+  const healthKey = `research:${config.model}`;
   const extract = async <S extends ResearchSchema>(
     task: ResearchTask<S>,
     input: ResearchInput,
@@ -913,6 +915,15 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
           )
             ? "empty"
             : "unavailable";
+        // Unreadable pages are the websites' doing. A search that can't be
+        // asked is not.
+        if (result.searches.some((search) => search.status === "unavailable"))
+          recordRAGFailure(
+            "research",
+            healthKey,
+            new Error("Web search is unavailable"),
+          );
+        else recordRAGSuccess("research", healthKey);
         return result;
       }
       if (evidenceChars >= limits.evidenceChars)
@@ -1154,10 +1165,14 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
             "Some output fields lack supporting evidence; inspect field verdicts",
           );
         await persistReview(pass, leaves.length, false, data, true);
+        recordRAGSuccess("research", healthKey);
         return result;
       }
+      recordRAGSuccess("research", healthKey);
       return result;
     } catch (error) {
+      if (!input.signal?.aborted && result.failure?.kind !== "admission_denied")
+        recordRAGFailure("research", healthKey, error);
       if (error instanceof ResearchCheckpointPersistenceError) throw error;
       const checkpoint = result.reviewCheckpoint;
       if (

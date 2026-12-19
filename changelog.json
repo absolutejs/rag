@@ -5,6 +5,61 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Admits `@absolutejs/ai` 0.10 to 0.12 as a peer (the range is now >=0.2.7 <0.13.0), so an app can use the current release and its health checks."
+				},
+				{
+					"kind": "added",
+					"summary": "`@absolutejs/rag/health`: described health checks for `@absolutejs/health`, with nothing to wire. `createRAGHealthChecks()` covers searches, answers, indexing, the embedding provider and its cache, reranking, the index's database, OCR and transcription, source syncs and their schedules, the web index, research, and saved job history. Refused credentials, spent credit, an unknown model and vectors of the wrong size fail at once; unreadable documents, websites that are down and cancelled work never count.",
+					"symbols": [
+						"createRAGHealthChecks",
+						"clearRAGHealthLog"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "A sync state store that fails to load once no longer fails every later sync until a restart. File state stores throw when an existing file can't be read, instead of starting empty and overwriting it at the next save.",
+					"symbols": [
+						"createRAGSyncManager",
+						"createRAGFileSyncStateStore",
+						"createRAGFileJobStateStore"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "A search trace that can't be saved no longer loses the search or the chat answer. With `searchTraceStore` set, a trace store that was down failed every question.",
+					"symbols": [
+						"ragChat"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Failures nobody awaited no longer reach the process as unhandled rejections, which end a Bun server: a background or scheduled sync whose state can't be saved, the chat plugin's job history, and the other variants of a query whose first embedding failed.",
+					"symbols": [
+						"createRAGSyncManager",
+						"createRAGSyncScheduler",
+						"ragChat",
+						"createRAGCollection"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "The generated types of `resolveRAGStreamStage`, `useRAG`, `createRAG`, `researchPlugin` and `webIndexPlugin` list the same members in a different order; nothing was added or removed",
+					"symbols": [
+						"resolveRAGStreamStage",
+						"useRAG",
+						"createRAG",
+						"researchPlugin",
+						"webIndexPlugin"
+					]
+				}
+			],
+			"date": "2026-12-19",
+			"version": "0.29.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Document imports and GitHub discovery can use HTTPS servers that only support HTTP/1.1. Single and batch imports keep signed query parameters out of generated source URLs and download errors."
 				}

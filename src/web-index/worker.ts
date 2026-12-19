@@ -1,4 +1,5 @@
 import type { WebIndexRuntime, WebIndexRun } from "./types";
+import { forgetRAGJob, ragObjectId, recordRAGJobFailure } from "../healthLog";
 
 export type WebIndexWorkerOptions = {
   runtime: WebIndexRuntime;
@@ -19,6 +20,7 @@ export const startWebIndexWorker = (options: WebIndexWorkerOptions) => {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<void> | undefined;
+  const healthKey = `worker:${ragObjectId(controller)}`;
   const tick = () => {
     running = (async () => {
       try {
@@ -31,7 +33,10 @@ export const startWebIndexWorker = (options: WebIndexWorkerOptions) => {
         await options.onError(error);
       }
     })()
-      .catch(() => {
+      .catch((error) => {
+        // onError itself failed: the worker ends here for good.
+        if (!controller.signal.aborted)
+          recordRAGJobFailure("web-index", healthKey, error, { stopped: true });
         controller.abort();
       })
       .finally(() => {
@@ -45,6 +50,7 @@ export const startWebIndexWorker = (options: WebIndexWorkerOptions) => {
     },
     stop: async () => {
       controller.abort();
+      forgetRAGJob("web-index", healthKey);
       clearTimeout(timer);
       await running;
     },

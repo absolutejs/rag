@@ -88,6 +88,59 @@ in the server bundle, including compiled Bun applications.
 
 `@absolutejs/rag/quality` evaluates retrieval relevance and answer grounding, compares strategies and rerankers, and records runs against a baseline so retrieval changes can be tested before release.
 
+## Health checks
+
+`@absolutejs/rag/health` gives a status page its checks, for
+[`@absolutejs/health`](https://github.com/absolutejs/health):
+
+```ts
+import { createHealthChecker } from "@absolutejs/health";
+import { createRAGHealthChecks } from "@absolutejs/rag/health";
+
+const checker = createHealthChecker({
+  checks: createRAGHealthChecks({ group: "Search" }),
+});
+```
+
+There is nothing to wire: collections, providers, syncs, the web index and
+research record as they run.
+
+| Check                 | Audience | Warns                                                                                                                    | Fails                                                                                                       |
+| --------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `rag_search`          | public   | a search failed                                                                                                          | searches fail 3 times in a row                                                                              |
+| `rag_answers`         | public   | an answer failed or wasn't saved                                                                                         | 3 in a row                                                                                                  |
+| `rag_indexing`        | public   | adding content failed                                                                                                    | 3 in a row                                                                                                  |
+| `rag_embeddings`      | team     | a call failed                                                                                                            | 3 in a row, or at once for refused credentials, spent credit, an unknown model or vectors of the wrong size |
+| `rag_embedding_cache` | team     | the cache can't be read or written                                                                                       | never: text is only paid for again                                                                          |
+| `rag_reranking`       | team     | a call failed                                                                                                            | 3 in a row, or at once as above                                                                             |
+| `rag_store`           | team     | a query, write or removal failed                                                                                         | 3 in a row for one operation                                                                                |
+| `rag_extraction`      | team     | OCR or transcription failed                                                                                              | 3 in a row, or at once as above                                                                             |
+| `rag_sources`         | team     | a source's last sync failed, a sync has run for over an hour, a schedule didn't run, or old search traces aren't removed | every source fails 3 syncs in a row, or a schedule can't run                                                |
+| `rag_web_index`       | team     | a crawl failed or has run for over an hour                                                                               | 3 crawls in a row fail, or the worker stopped for good                                                      |
+| `rag_research`        | public   | a run failed                                                                                                             | 3 in a row, or at once as above                                                                             |
+| `rag_saved_state`     | team     | sync progress, job history or search traces can't be saved or read                                                       | 3 in a row                                                                                                  |
+
+Quiet is never broken. These never count against the app: a document no reader
+can open, a scan without words, a few websites being down, a denied research
+budget, and work its caller cancelled. Each provider, index and operation is
+judged by itself, so one that always fails can't hide behind the others.
+Messages never hold queries, document text, source names or a provider's
+answer.
+
+Syncs and crawls can be hours apart, so their last result counts until they run
+again. One that hasn't run again in 24 hours (`forgetAfterMs`) is dropped,
+unless the manager has `loadState`: then the saved record decides, also when
+another instance ran the sync since.
+
+Options: `windowMs` (5 min), `failAfter` (3), `stuckAfterMs` (1 h),
+`forgetAfterMs` (24 h), `graceMs` (2 min after start, while a failing check
+passes with `observed.wouldBe`), `exclude` and `describe`. The log is per
+process: each instance reports what it saw itself. A collection or embedding
+function you write yourself is recorded when it goes through
+`createRAGCollection`; OCR and transcription go through `createRAGOCRProvider`
+and `createRAGMediaTranscriber`. The chat model's own calls are in
+`@absolutejs/ai/health`.
+
 ## Client and framework entry points
 
 - `@absolutejs/rag/client` and `/client/ui` provide browser-side primitives.

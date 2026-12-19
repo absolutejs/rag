@@ -16,6 +16,7 @@ import type {
   RAGMediaTranscriber,
   RAGOCRProvider,
 } from "../../types/engine";
+import { watchRAG } from "../healthLog";
 
 const ownChunking = (document: object): RAGChunkingOptions | undefined => {
   const chunking: unknown = Reflect.get(document, "chunking");
@@ -49,7 +50,24 @@ export const createRAGFileExtractor = (extractor: RAGFileExtractor) =>
 export const createRAGFileExtractorRegistry = (
   registry: RAGFileExtractorRegistryLike,
 ) => registry;
-export const createRAGMediaTranscriber = (transcriber: RAGMediaTranscriber) =>
-  transcriber;
-export const createRAGOCRProvider = (provider: RAGOCRProvider) => provider;
+export const createRAGMediaTranscriber = (
+  transcriber: RAGMediaTranscriber,
+): RAGMediaTranscriber => ({
+  ...transcriber,
+  name: transcriber.name,
+  transcribe: (input) =>
+    watchRAG("extraction", `${transcriber.name}:transcribe`, () =>
+      transcriber.transcribe(input),
+    ),
+});
+export const createRAGOCRProvider = (
+  provider: RAGOCRProvider,
+): RAGOCRProvider => ({
+  ...provider,
+  extractText: (input) =>
+    watchRAG("extraction", `${provider.name}:ocr`, () =>
+      provider.extractText(input),
+    ),
+  name: provider.name,
+});
 export type { RAGFileExtractorRegistryInput };

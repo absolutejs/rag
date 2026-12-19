@@ -30,6 +30,13 @@ import {
 } from "./queryTransforms";
 import { applyRAGReranking } from "./reranking";
 import {
+  ragProviderKey,
+  ragStoreKey,
+  recordRAGFailure,
+  recordRAGSuccess,
+  watchRAG,
+} from "../healthLog";
+import {
   resolveRAGEmbeddingProvider,
   validateRAGEmbeddingDimensions,
 } from "./embedding";
@@ -1969,6 +1976,12 @@ export const createRAGCollection = (
     options.store.embed,
     options.defaultModel,
   );
+  const storeKey = ragStoreKey(options.store);
+  const dimensionsKey = `${ragProviderKey(
+    embeddingProvider.cacheNamespace,
+    options.store,
+    options.defaultModel,
+  )}:dimensions`;
   const getExpectedDimensions = () =>
     embeddingProvider.dimensions ?? getStatus?.()?.dimensions;
 
@@ -1980,7 +1993,13 @@ export const createRAGCollection = (
       ...input,
       kind: input.kind ?? (context === "query" ? "query" : "passage"),
     });
-    validateRAGEmbeddingDimensions(vector, getExpectedDimensions(), context);
+    try {
+      validateRAGEmbeddingDimensions(vector, getExpectedDimensions(), context);
+    } catch (error) {
+      recordRAGFailure("embeddings", dimensionsKey, error);
+      throw error;
+    }
+    recordRAGSuccess("embeddings", dimensionsKey);
 
     return vector;
   };
@@ -2018,7 +2037,10 @@ export const createRAGCollection = (
     return results;
   };
 
-  const searchWithTrace = async (
+  const searchWithTrace = (input: RAGCollectionSearchParams) =>
+    watchRAG("searches", storeKey, () => runSearch(input), input.signal);
+
+  const runSearch = async (
     input: RAGCollectionSearchParams,
   ): Promise<RAGCollectionSearchResult> => {
     const model = input.model ?? options.defaultModel;
@@ -2107,10 +2129,14 @@ export const createRAGCollection = (
     const queryVectors = new Map<string, Promise<number[]>>();
     if (runVector) {
       for (const query of searchQueries) {
-        queryVectors.set(
-          query,
-          embed({ model, signal: input.signal, text: query }, "query"),
+        const vector = embed(
+          { model, signal: input.signal, text: query },
+          "query",
         );
+        // The primary query is awaited first. When it fails nothing reads the
+        // others, and their rejections would be unhandled.
+        vector.catch(() => undefined);
+        queryVectors.set(query, vector);
       }
     }
     const primarySearchQuery = searchQueries[0] ?? input.query;
@@ -2196,33 +2222,45 @@ export const createRAGCollection = (
         const [vectorResults, lexicalResults] = await Promise.all([
           runVector
             ? queryVectors.get(query)!.then((nextQueryVector) =>
-                options.store.query({
-                  filter: input.filter,
-                  candidateLimit:
-                    input.nativeCandidateLimit ??
-                    nativeQueryProfile?.candidateLimit,
-                  fillPolicy:
-                    input.nativeFillPolicy ?? nativeQueryProfile?.fillPolicy,
-                  maxBackfills:
-                    input.nativeMaxBackfills ??
-                    nativeQueryProfile?.maxBackfills,
-                  minResults:
-                    input.nativeMinResults ?? nativeQueryProfile?.minResults,
-                  plannerProfile: nativeQueryProfile?.plannerProfile,
-                  queryMultiplier:
-                    input.nativeQueryMultiplier ??
-                    nativeQueryProfile?.queryMultiplier,
-                  queryVector: nextQueryVector,
-                  topK: candidateTopK,
-                }),
+                watchRAG(
+                  "store",
+                  `${storeKey}:query`,
+                  () =>
+                    options.store.query({
+                      filter: input.filter,
+                      candidateLimit:
+                        input.nativeCandidateLimit ??
+                        nativeQueryProfile?.candidateLimit,
+                      fillPolicy:
+                        input.nativeFillPolicy ?? nativeQueryProfile?.fillPolicy,
+                      maxBackfills:
+                        input.nativeMaxBackfills ??
+                        nativeQueryProfile?.maxBackfills,
+                      minResults:
+                        input.nativeMinResults ?? nativeQueryProfile?.minResults,
+                      plannerProfile: nativeQueryProfile?.plannerProfile,
+                      queryMultiplier:
+                        input.nativeQueryMultiplier ??
+                        nativeQueryProfile?.queryMultiplier,
+                      queryVector: nextQueryVector,
+                      topK: candidateTopK,
+                    }),
+                  input.signal,
+                ),
               )
             : Promise.resolve([]),
           runLexical
-            ? (options.store.queryLexical?.({
-                filter: input.filter,
-                query,
-                topK: lexicalTopK,
-              }) ?? Promise.resolve([]))
+            ? watchRAG(
+                "store",
+                `${storeKey}:lexical`,
+                () =>
+                  options.store.queryLexical?.({
+                    filter: input.filter,
+                    query,
+                    topK: lexicalTopK,
+                  }) ?? [],
+                input.signal,
+              )
             : Promise.resolve([]),
         ]);
 
@@ -2558,7 +2596,10 @@ export const createRAGCollection = (
     return result.results;
   };
 
-  const ingest = async (input: RAGUpsertInput) => {
+  const ingest = (input: RAGUpsertInput) =>
+    watchRAG("indexing", storeKey, () => runIngest(input), input.signal);
+
+  const runIngest = async (input: RAGUpsertInput) => {
     const batchSize = Math.max(1, Math.floor(input.upsertBatchSize ?? 32));
     const concurrency = Math.max(1, Math.floor(input.embeddingConcurrency ?? 4));
     for (let start = 0; start < input.chunks.length; start += batchSize) {
@@ -2628,7 +2669,10 @@ export const createRAGCollection = (
             result.status === "fulfilled",
         )
         .flatMap((result) => result.value);
-      if (chunks.length > 0) await options.store.upsert({ chunks });
+      if (chunks.length > 0)
+        await watchRAG("store", `${storeKey}:upsert`, () =>
+          options.store.upsert({ chunks }),
+        );
       const failed = settled.find(
         (result): result is PromiseRejectedResult => result.status === "rejected",
       );
@@ -2707,6 +2751,7 @@ export const createRAGCollection = (
         "removeSource requires a store that implements delete().",
       );
     }
+    const deleteKey = `${storeKey}:delete`;
 
     let deleted = 0;
     const chunkIds =
@@ -2718,14 +2763,19 @@ export const createRAGCollection = (
           )
         : undefined);
     if (chunkIds && chunkIds.length > 0) {
-      deleted += await deleteFromStore({ chunkIds });
+      deleted += await watchRAG("store", deleteKey, () =>
+        deleteFromStore({ chunkIds }),
+      );
     }
     if (input.filterDelete !== false) {
       try {
         deleted += await deleteFromStore({ filter: { sourceId } });
-      } catch {
+        recordRAGSuccess("store", deleteKey);
+      } catch (error) {
         // Stores that cannot metadata-filter-delete (e.g. Pinecone serverless)
         // rely on the deterministic id set above; ignore filter-delete failure.
+        // Without those ids nothing was removed, and the source stays findable.
+        if (!chunkIds?.length) recordRAGFailure("store", deleteKey, error);
       }
     }
 
@@ -2789,7 +2839,10 @@ export const createRAGCollection = (
   return {
     clear:
       typeof options.store.clear === "function"
-        ? () => options.store.clear?.()
+        ? () =>
+            watchRAG("store", `${storeKey}:delete`, () =>
+              options.store.clear?.(),
+            )
         : undefined,
     getCapabilities:
       typeof getCapabilities === "function"

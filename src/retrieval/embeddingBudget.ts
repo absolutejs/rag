@@ -2,6 +2,13 @@ import type {
   RAGEmbeddingFunction,
   RAGEmbeddingProvider,
 } from "../../types/engine";
+import {
+  claimRAGRecorder,
+  ragObjectId,
+  recordRAGFailure,
+  recordRAGSuccess,
+  watchEmbed,
+} from "../healthLog";
 
 // Embedding is metered per token by every hosted provider, and two failure
 // modes bite real deployments:
@@ -154,6 +161,19 @@ export const withEmbeddingBudget = (
   const base: RAGEmbeddingProvider =
     typeof provider === "function" ? { embed: provider } : provider;
   const { cache, onCacheError, onQuotaExhausted } = options;
+  // Cached answers say nothing about the provider, so only real calls count.
+  const callProvider = watchEmbed(base);
+  const cacheKey = cache && ragObjectId(cache);
+  const cacheFailed = (error: unknown, operation: "get" | "set") => {
+    cacheFailures += 1;
+    if (cacheKey)
+      recordRAGFailure("embedding-cache", `${cacheKey}:${operation}`, error);
+    onCacheError?.(error, operation);
+  };
+  const cacheWorked = (operation: "get" | "set") => {
+    if (cacheKey)
+      recordRAGSuccess("embedding-cache", `${cacheKey}:${operation}`);
+  };
   let lastError: string | null = null;
   let quotaExhaustedAt: Date | null = null;
   let rateLimitedAt: Date | null = null;
@@ -171,7 +191,7 @@ export const withEmbeddingBudget = (
     base.dimensions ?? "dimensions-default",
   ].join(":");
 
-  return {
+  const budgeted: RAGBudgetedEmbedding = {
     ...base,
     embed: async (input) => {
       const resolvedModel = input.model ?? base.defaultModel;
@@ -187,9 +207,9 @@ export const withEmbeddingBudget = (
         let hit: number[] | null = null;
         try {
           hit = await cache.get(key);
+          cacheWorked("get");
         } catch (error) {
-          cacheFailures += 1;
-          onCacheError?.(error, "get");
+          cacheFailed(error, "get");
         }
         if (hit && hit.length > 0) {
           reused += 1;
@@ -208,7 +228,7 @@ export const withEmbeddingBudget = (
         attempted += 1;
         inFlight += 1;
         try {
-          const vector = await base.embed({ ...input, model: resolvedModel });
+          const vector = await callProvider({ ...input, model: resolvedModel });
           lastError = null;
           embedded += 1;
           if (quotaExhaustedAt || rateLimitedAt) recoveredAt = new Date();
@@ -217,9 +237,9 @@ export const withEmbeddingBudget = (
             if (hotCache.size > 1_000) hotCache.delete(hotCache.keys().next().value!);
             try {
               await cache.set(key, vector);
+              cacheWorked("set");
             } catch (error) {
-              cacheFailures += 1;
-              onCacheError?.(error, "set");
+              cacheFailed(error, "set");
             }
           }
           return vector;
@@ -260,4 +280,7 @@ export const withEmbeddingBudget = (
       reused,
     }),
   };
+  claimRAGRecorder(budgeted.embed);
+
+  return budgeted;
 };
