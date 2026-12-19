@@ -13,6 +13,7 @@ const serverBuild = await Bun.build({
     "src/web/index.ts",
     "src/web/playwright.ts",
     "src/manifest.ts",
+    "src/health.ts",
     "src/adapter-kit/index.ts",
     "src/presentation/ui.ts",
     "src/quality/quality.ts",

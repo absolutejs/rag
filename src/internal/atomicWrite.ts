@@ -1,4 +1,4 @@
-import { open, rename, unlink } from "node:fs/promises";
+import { open, readFile, rename, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 
 // Atomic + durable write: write to tmp, fsync the tmp file, rename to dest, fsync
@@ -47,6 +47,19 @@ export const writeFileAtomic = async (
         // tmp may not exist if open/write failed before creating it
       }
     }
+    throw error;
+  }
+};
+
+/** A saved state file's content, or null before the first save. Any other
+ *  failure to read is thrown: starting empty would make the next save erase
+ *  what is there. */
+export const readRAGStateFile = async (path: string) => {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if (error instanceof Error && Reflect.get(error, "code") === "ENOENT")
+      return null;
     throw error;
   }
 };

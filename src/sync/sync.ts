@@ -1,8 +1,18 @@
 import { createDiscoveryTransport, type DiscoveryFetch } from "./discoveryTransport";
 import { S3Client } from "bun";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, readdir } from "node:fs/promises";
-import { writeFileAtomic } from "../internal/atomicWrite";
+import { mkdir, readdir } from "node:fs/promises";
+import { readRAGStateFile, writeFileAtomic } from "../internal/atomicWrite";
+import {
+  forgetRAGJob,
+  ragObjectId,
+  ragStoreKey,
+  recordRAGFailure,
+  recordRAGJobFailure,
+  recordRAGJobSuccess,
+  startRAGRun,
+  watchRAG,
+} from "../healthLog";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 
 import type {
@@ -573,7 +583,9 @@ const parseSyncState = (content: string) => {
   try {
     const parsed = JSON.parse(content);
     return Array.isArray(parsed) ? parsed : [];
-  } catch {
+  } catch (error) {
+    recordRAGFailure("state", "sync-file", error);
+
     return [];
   }
 };
@@ -3500,6 +3512,9 @@ export const createRAGLinkedGmailEmailSyncSource = (
     client: createRAGLinkedGmailEmailSyncClient(options),
   });
 
+const unknownSourceError = (id: string) =>
+  `RAG sync source ${id} is not configured`;
+
 export const createRAGSyncManager = (
   options: CreateRAGSyncManagerOptions,
 ): RAGSyncManager => {
@@ -3511,22 +3526,52 @@ export const createRAGSyncManager = (
   );
   const activeRuns = new Map<string, Promise<RAGSyncSourceRecord>>();
   let hydrationPromise: Promise<void> | null = null;
+  // Documents are kept apart by source id within a store, so a manager built
+  // again for the same store is the same one here.
+  const { store } = options.collection;
+  const healthKey = store ? ragStoreKey(store) : ragObjectId(sourceMap);
+  const sourceKey = (id: string) => `${healthKey}:${id}`;
+  const { loadState, saveState } = options;
+  const readState =
+    loadState &&
+    (() => watchRAG("state", `${healthKey}:load`, () => loadState()));
 
   const persistState = async () => {
-    if (!options.saveState) {
+    if (!saveState) {
       return;
     }
 
-    await options.saveState([...state.values()]);
+    await watchRAG("state", `${healthKey}:save`, () =>
+      saveState([...state.values()]),
+    );
   };
 
+  // Another instance may have synced the source since this one failed.
+  const recoveredElsewhere =
+    readState &&
+    ((id: string) => async (failedAt: number) => {
+      const saved = (await readState())?.find((record) => record.id === id);
+
+      return (saved?.lastSuccessfulSyncAt ?? 0) > failedAt;
+    });
+
+  const failedSource = (
+    id: string,
+    error: unknown,
+    seen: { at?: number; failuresInRow?: number } = {},
+  ) =>
+    recordRAGJobFailure("source", sourceKey(id), error, {
+      ...seen,
+      recovered: recoveredElsewhere?.(id),
+    });
+
   const ensureHydrated = async () => {
-    if (!options.loadState) {
+    if (!readState) {
       return;
     }
 
     if (!hydrationPromise) {
-      hydrationPromise = Promise.resolve(options.loadState()).then(
+      hydrationPromise = readState().then(
         (records) => {
           const recoveredAt = Date.now();
           for (const record of records ?? []) {
@@ -3539,9 +3584,26 @@ export const createRAGSyncManager = (
               record.id,
               recoverSyncSourceRecord(source, record, recoveredAt),
             );
+            if (record.status === "failed") {
+              failedSource(record.id, new Error(record.lastError), {
+                at: record.lastSyncedAt,
+                // Saved counts include each run's retries.
+                failuresInRow: Math.max(
+                  1,
+                  Math.ceil(
+                    (record.consecutiveFailures ?? 1) /
+                      (resolveRetryAttempts(source) + 1),
+                  ),
+                ),
+              });
+            }
           }
         },
       );
+      // A store that was down once must not stop every later sync.
+      hydrationPromise.catch(() => {
+        hydrationPromise = null;
+      });
     }
 
     await hydrationPromise;
@@ -3586,6 +3648,7 @@ export const createRAGSyncManager = (
       retryAttempts,
       status: "running",
     });
+    const finishRun = startRAGRun("source");
     const runPromise = (async () => {
       await setSourceState(running);
 
@@ -3620,6 +3683,7 @@ export const createRAGSyncManager = (
             retryAttempts,
             status: "completed",
           });
+          recordRAGJobSuccess("source", sourceKey(source.id));
           await setSourceState(completed);
 
           return completed;
@@ -3658,6 +3722,7 @@ export const createRAGSyncManager = (
             retryAttempts,
             status: "failed",
           });
+          if (!hasRetriesRemaining) failedSource(source.id, caught);
           await setSourceState(failed);
 
           if (!hasRetriesRemaining) {
@@ -3672,11 +3737,18 @@ export const createRAGSyncManager = (
         state.get(source.id) ?? toSourceRecord(source, { status: "failed" })
       );
     })().finally(() => {
+      finishRun();
       activeRuns.delete(source.id);
     });
 
     activeRuns.set(source.id, runPromise);
     return runPromise;
+  };
+
+  // Nobody awaits a background run. It can only reject when its state can't be
+  // saved, which is recorded where it happens.
+  const runInBackground = (source: RAGSyncSourceDefinition) => {
+    runSource(source).catch(() => undefined);
   };
 
   const resolveBackground = (runOptions?: RAGSyncRunOptions) =>
@@ -3694,7 +3766,7 @@ export const createRAGSyncManager = (
       await ensureHydrated();
       if (resolveBackground(runOptions)) {
         for (const source of options.sources) {
-          void runSource(source);
+          runInBackground(source);
         }
 
         return {
@@ -3746,7 +3818,7 @@ export const createRAGSyncManager = (
       const source = sourceMap.get(id);
       if (!source) {
         return {
-          error: `RAG sync source ${id} is not configured`,
+          error: unknownSourceError(id),
           ok: false,
         };
       }
@@ -3769,7 +3841,7 @@ export const createRAGSyncManager = (
             status: "running",
           });
           await setSourceState(running);
-          void runSource(source);
+          runInBackground(source);
         }
 
         return {
@@ -3805,11 +3877,9 @@ export const createRAGFileSyncStateStore = (
 
   return {
     load: async () => {
-      try {
-        return parseSyncState(await readFile(resolvedPath, "utf8"));
-      } catch {
-        return [];
-      }
+      const content = await readRAGStateFile(resolvedPath);
+
+      return content === null ? [] : parseSyncState(content);
     },
     save: async (records) => {
       await mkdir(dirname(resolvedPath), { recursive: true });
@@ -3829,19 +3899,41 @@ export const createRAGSyncScheduler = (input: {
   const timers = new Map<string, ReturnType<typeof setInterval>>();
   let running = false;
 
-  const runSchedule = async (schedule: RAGSyncSchedule) => {
+  const healthKey = ragObjectId(timers);
+  const runSources = async (schedule: RAGSyncSchedule) => {
     if (schedule.sourceIds?.length) {
+      let missing = 0;
       for (const sourceId of schedule.sourceIds) {
-        await input.manager.syncSource?.(sourceId, {
+        const result = await input.manager.syncSource?.(sourceId, {
           background: schedule.background,
         });
+        // A source that ran and failed is recorded as itself.
+        if (
+          result?.ok === false &&
+          result.error === unknownSourceError(sourceId)
+        )
+          missing += 1;
       }
+      if (missing > 0)
+        throw new Error("A schedule names a sync source that isn't configured");
+
       return;
     }
 
     await input.manager.syncAllSources?.({
       background: schedule.background,
     });
+  };
+
+  // Nobody awaits a scheduled run, so a rejection here would be unhandled.
+  const runSchedule = async (schedule: RAGSyncSchedule) => {
+    const key = `${healthKey}:${schedule.id}`;
+    try {
+      await runSources(schedule);
+      recordRAGJobSuccess("schedule", key);
+    } catch (error) {
+      recordRAGJobFailure("schedule", key, error);
+    }
   };
 
   return {
@@ -3865,8 +3957,9 @@ export const createRAGSyncScheduler = (input: {
       }
     },
     stop: () => {
-      for (const timer of timers.values()) {
+      for (const [id, timer] of timers) {
         clearInterval(timer);
+        forgetRAGJob("schedule", `${healthKey}:${id}`);
       }
       timers.clear();
       running = false;

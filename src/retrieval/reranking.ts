@@ -8,6 +8,7 @@ import type {
   CreateRAGRerankerOptions,
   HeuristicRAGRerankerOptions,
 } from "../../types/retrieval";
+import { ragObjectId, watchRAG } from "../healthLog";
 
 const tokenize = (value: string) =>
   value
@@ -1999,11 +2000,14 @@ export const applyRAGReranking = async ({
 
   const effectiveModel = input.model ?? resolved.defaultModel;
 
-  return Promise.resolve(
-    resolved.rerank({
-      ...input,
-      model: effectiveModel,
-    }),
+  return watchRAG(
+    "reranking",
+    `${resolved.providerName ?? ragObjectId(resolved.rerank)}:${effectiveModel ?? "default"}`,
+    () =>
+      resolved.rerank({
+        ...input,
+        model: effectiveModel,
+      }),
   );
 };
 export const createHeuristicRAGReranker = (

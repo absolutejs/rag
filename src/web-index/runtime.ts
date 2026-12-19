@@ -21,7 +21,16 @@ import type {
   WebIndexDocument,
   WebIndexProjection,
 } from "./types";
+import {
+  recordRAGFailure,
+  recordRAGJobFailure,
+  recordRAGJobSuccess,
+  recordRAGSuccess,
+  startRAGRun,
+} from "../healthLog";
 const agent = "AbsoluteJSReader/1.0";
+/* Fewer pages failing together says more about the sites than about us. */
+const PAGES_THAT_MEAN_OFFLINE = 5;
 const bounded = (value: number, min: number, max: number, label: string) => {
   if (!Number.isSafeInteger(value) || value < min || value > max)
     throw new Error(`Invalid ${label}`);
@@ -161,7 +170,39 @@ export const createWebIndex = (options: WebIndexOptions): WebIndexRuntime => {
       limits.maxUrls,
     );
   };
+  // One site being down is that site's business. What counts is a run that
+  // couldn't reach its own database, save a single page, or reach any site.
   const run: WebIndexRuntime["run"] = async (input = {}) => {
+    const finishRun = startRAGRun("web-index");
+    const own: OwnFailures = { saved: 0 };
+    try {
+      const report = await crawl(input, own);
+      const problem =
+        own.error !== undefined && own.saved === 0
+          ? own.error
+          : report.pages >= PAGES_THAT_MEAN_OFFLINE &&
+              report.failures === report.pages
+            ? new Error("fetch failed for every page")
+            : undefined;
+      if (problem !== undefined)
+        recordRAGJobFailure("web-index", scope, problem);
+      else if (report.pages > 0 || own.error === undefined)
+        recordRAGJobSuccess("web-index", scope);
+
+      return report;
+    } catch (error) {
+      if (!input.signal?.aborted)
+        recordRAGJobFailure("web-index", scope, error);
+      throw error;
+    } finally {
+      finishRun();
+    }
+  };
+  type OwnFailures = { error?: unknown; saved: number };
+  const crawl = async (
+    input: NonNullable<Parameters<WebIndexRuntime["run"]>[0]>,
+    own: OwnFailures,
+  ) => {
     const g = await resolve(input.generation),
       part = partition(g.id);
     const signal = AbortSignal.any([
@@ -190,6 +231,7 @@ export const createWebIndex = (options: WebIndexOptions): WebIndexRuntime => {
       if (!lease) break;
       report.pages++;
       let effectiveDelay = delayMs;
+      let saving = false;
       const request = async (
         raw: string,
         headers: Record<string, string> = {},
@@ -369,6 +411,7 @@ export const createWebIndex = (options: WebIndexOptions): WebIndexRuntime => {
             chunks: document.passages.length,
             bytes: response.body.byteLength,
           });
+          saving = true;
           await g.collection.ingest({
             signal,
             chunks: document.passages.map((p) => ({
@@ -391,6 +434,7 @@ export const createWebIndex = (options: WebIndexOptions): WebIndexRuntime => {
             })),
           });
           report.chunks += document.passages.length;
+          own.saved++;
         } else if (document) report.unchanged++;
         if (!(await store.finish(lease, document, recrawlMs, effectiveDelay)))
           throw new Error("Crawl lease was superseded");
@@ -422,6 +466,7 @@ export const createWebIndex = (options: WebIndexOptions): WebIndexRuntime => {
         }
       } catch (error) {
         report.failures++;
+        if (saving && !signal.aborted) own.error = error;
         const message = error instanceof Error ? error.message : String(error);
         report.errors.push({ url: lease.url, message });
         await store.fail(
@@ -607,6 +652,7 @@ export const createWebIndex = (options: WebIndexOptions): WebIndexRuntime => {
           `Corpus: ${stats.documents} documents, ${stats.pending} due URLs, ${stats.failed} failed URLs; oldest fetch ${stats.oldestFetchedAt ?? "none"}.`,
         );
         result.status = result.sources.length ? "ok" : "empty";
+        recordRAGSuccess("searches", `web-index:${scope}`);
         if (
           candidates.length >= Math.min(500, count * 20) &&
           result.sources.length < count
@@ -618,6 +664,8 @@ export const createWebIndex = (options: WebIndexOptions): WebIndexRuntime => {
         }
       } catch (error) {
         result.status = request.signal?.aborted ? "cancelled" : "unavailable";
+        if (!request.signal?.aborted)
+          recordRAGFailure("searches", `web-index:${scope}`, error);
         result.sources = [];
         result.limitations.push(
           error instanceof Error ? error.message : "Index retrieval failed",

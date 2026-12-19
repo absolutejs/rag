@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/rag",
-  "version": "0.28.5",
+  "version": "0.29.0",
   "homepage": "https://github.com/absolutejs/rag",
   "bugs": {
     "url": "https://github.com/absolutejs/rag/issues"
@@ -63,6 +63,10 @@
       "import": "./dist/angular/index.js",
       "types": "./dist/src/angular/index.d.ts"
     },
+    "./health": {
+      "import": "./dist/health.js",
+      "types": "./dist/src/health.d.ts"
+    },
     "./manifest": {
       "import": "./dist/manifest.js",
       "types": "./dist/src/manifest.d.ts"
@@ -114,10 +118,14 @@
     "svelte": "^5.35.2",
     "vue": "^3.5.27",
     "@absolutejs/sync": ">=2.14.0 <5",
-    "@absolutejs/ai": ">=0.2.7 <0.10.0",
+    "@absolutejs/ai": ">=0.2.7 <0.13.0",
+    "@absolutejs/health": ">=0.6.0 <0.7.0",
     "playwright-core": "^1.60.0"
   },
   "peerDependenciesMeta": {
+    "@absolutejs/health": {
+      "optional": true
+    },
     "@angular/core": {
       "optional": true
     },
@@ -136,8 +144,9 @@
   },
   "devDependencies": {
     "@absolutejs/absolute": "0.20.0-beta.493",
-    "@absolutejs/ai": "0.9.4",
+    "@absolutejs/ai": "0.12.0",
     "@absolutejs/changelog": "^0.10.0",
+    "@absolutejs/health": "0.6.0",
     "@absolutejs/rag-postgres": "0.1.1",
     "@absolutejs/rag-sqlite": "0.0.14",
     "@absolutejs/sync": "4.0.0",
@@ -177,6 +186,9 @@
   },
   "typesVersions": {
     "*": {
+      "health": [
+        "dist/src/health.d.ts"
+      ],
       "adapter-kit": [
         "dist/src/adapter-kit/index.d.ts"
       ],

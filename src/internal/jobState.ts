@@ -1,12 +1,20 @@
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { writeFileAtomic } from "./atomicWrite";
+import { recordRAGFailure } from "../healthLog";
+import { readRAGStateFile, writeFileAtomic } from "./atomicWrite";
 import type {
   RAGAdminActionRecord,
   RAGAdminJobRecord,
   RAGIngestJobRecord,
   RAGJobStateStore,
 } from "../../types/engine";
+
+const noJobState = () => ({
+  adminActions: [],
+  adminJobs: [],
+  ingestJobs: [],
+  syncJobs: [],
+});
 
 const parseJobState = (content: string) => {
   try {
@@ -24,13 +32,10 @@ const parseJobState = (content: string) => {
       ingestJobs: Array.isArray(parsed.ingestJobs) ? parsed.ingestJobs : [],
       syncJobs: Array.isArray(parsed.syncJobs) ? parsed.syncJobs : [],
     };
-  } catch {
-    return {
-      adminActions: [],
-      adminJobs: [],
-      ingestJobs: [],
-      syncJobs: [],
-    };
+  } catch (error) {
+    recordRAGFailure("state", "jobs-file", error);
+
+    return noJobState();
   }
 };
 
@@ -39,16 +44,9 @@ export const createRAGFileJobStateStore = (path: string): RAGJobStateStore => {
 
   return {
     load: async () => {
-      try {
-        return parseJobState(await readFile(resolvedPath, "utf8"));
-      } catch {
-        return {
-          adminActions: [],
-          adminJobs: [],
-          ingestJobs: [],
-          syncJobs: [],
-        };
-      }
+      const content = await readRAGStateFile(resolvedPath);
+
+      return content === null ? noJobState() : parseJobState(content);
     },
     save: async (state) => {
       await mkdir(dirname(resolvedPath), { recursive: true });

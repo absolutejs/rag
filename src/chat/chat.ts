@@ -110,7 +110,10 @@ import type {
   RAGSearchTracePrunePreviewResponse,
   RAGSearchTracePruneResponse,
   RAGSearchTracePruneRun,
+  RAGSearchTraceStore,
   RAGSearchTraceRetentionRuntime,
+  RAGUpsertInput,
+  RAGVectorStore,
   RAGSearchTraceStatsResponse,
   RAGSearchTraceGroupHistoryResponse,
   RAGSearchTraceHistoryResponse,
@@ -191,6 +194,15 @@ import {
 import { createHeuristicRAGQueryTransform } from "../retrieval/queryTransforms";
 import { createHeuristicRAGReranker } from "../retrieval/reranking";
 import { buildRAGContext } from "../retrieval/context";
+import {
+  ragObjectId,
+  ragStoreKey,
+  recordRAGFailure,
+  recordRAGJobFailure,
+  recordRAGJobSuccess,
+  recordRAGSuccess,
+  watchRAG,
+} from "../healthLog";
 
 const DEFAULT_PATH = "/rag";
 const DEFAULT_TOP_K = 6;
@@ -955,7 +967,18 @@ type RAGQueryContext = {
   trace?: RAGRetrievalTrace;
 };
 
-const persistSearchTraceIfConfigured = async (input: {
+const watchStore = <Value>(
+  store: RAGVectorStore,
+  operation: string,
+  run: () => Promise<Value> | Value,
+) => watchRAG("store", `${ragStoreKey(store)}:${operation}`, run);
+
+const storeChunks = (store: RAGVectorStore, input: RAGUpsertInput) =>
+  watchRAG("indexing", ragStoreKey(store), () =>
+    watchStore(store, "upsert", () => store.upsert(input)),
+  );
+
+type SearchTraceInput = {
   store?: RAGChatPluginConfig["searchTraceStore"];
   retention?: RAGChatPluginConfig["searchTraceRetention"];
   onPrune?: (input?: RAGSearchTracePruneInput) => Promise<unknown>;
@@ -973,11 +996,33 @@ const persistSearchTraceIfConfigured = async (input: {
   startedAt?: number;
   finishedAt?: number;
   metadata?: Record<string, unknown>;
-}) => {
-  if (!input.store || !input.trace) {
+};
+
+const persistSearchTraceIfConfigured = async (input: SearchTraceInput) => {
+  const { store, trace } = input;
+  if (!store || !trace) {
     return;
   }
 
+  // A trace is a record of the search. Losing one must not lose the answer.
+  try {
+    await watchRAG("state", `${ragObjectId(store)}:traces`, () =>
+      saveSearchTrace({ ...input, store, trace }),
+    );
+  } catch {
+    // Recorded above, for the health checks.
+  }
+  if (input.retention) {
+    await input.onPrune?.(input.retention)?.catch(() => undefined);
+  }
+};
+
+const saveSearchTrace = async (
+  input: SearchTraceInput & {
+    store: RAGSearchTraceStore;
+    trace: RAGRetrievalTrace;
+  },
+) => {
   const record = buildRAGSearchTraceRecord({
     finishedAt: input.finishedAt,
     groupKey: input.groupKey,
@@ -993,10 +1038,6 @@ const persistSearchTraceIfConfigured = async (input: {
     record,
     store: input.store,
   });
-
-  if (input.retention) {
-    await input.onPrune?.(input.retention);
-  }
 };
 
 // Report a processing failure to the client over the WebSocket using the same
@@ -1424,26 +1465,38 @@ export const ragChat = (config: RAGChatPluginConfig) => {
         )
       : records;
 
+  const jobStateKey = jobStateStore ? ragObjectId(jobStateStore) : "jobs";
   const persistJobStateIfConfigured = async () => {
     if (!jobStateStore) {
       return;
     }
 
-    await jobStateStore.save({
-      adminActions: adminActions.slice(
-        0,
-        Math.max(0, jobHistoryRetention.maxAdminActions),
-      ),
-      adminJobs: adminJobs.slice(
-        0,
-        Math.max(0, jobHistoryRetention.maxAdminJobs),
-      ),
-      ingestJobs: ingestJobs.slice(
-        0,
-        Math.max(0, jobHistoryRetention.maxIngestJobs),
-      ),
-      syncJobs: syncJobs.slice(0, Math.max(0, jobHistoryRetention.maxSyncJobs)),
-    });
+    await watchRAG("state", `${jobStateKey}:save`, () =>
+      jobStateStore.save({
+        adminActions: adminActions.slice(
+          0,
+          Math.max(0, jobHistoryRetention.maxAdminActions),
+        ),
+        adminJobs: adminJobs.slice(
+          0,
+          Math.max(0, jobHistoryRetention.maxAdminJobs),
+        ),
+        ingestJobs: ingestJobs.slice(
+          0,
+          Math.max(0, jobHistoryRetention.maxIngestJobs),
+        ),
+        syncJobs: syncJobs.slice(
+          0,
+          Math.max(0, jobHistoryRetention.maxSyncJobs),
+        ),
+      }),
+    );
+  };
+
+  // Nobody awaits these saves. A rejection is recorded where it happens, and
+  // must not reach the process as unhandled.
+  const saveJobStateInBackground = () => {
+    persistJobStateIfConfigured().catch(() => undefined);
   };
 
   const recoverIngestJob = (
@@ -1489,7 +1542,9 @@ export const ragChat = (config: RAGChatPluginConfig) => {
         return;
       }
 
-      const loaded = await jobStateStore.load();
+      const loaded = await watchRAG("state", `${jobStateKey}:load`, () =>
+        jobStateStore.load(),
+      );
       const recoveredAt = Date.now();
       const nextIngestJobs = (loaded?.ingestJobs ?? [])
         .map((job) => recoverIngestJob(job, recoveredAt))
@@ -1534,7 +1589,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
     if (ingestJobs.length > jobHistoryRetention.maxIngestJobs) {
       ingestJobs.length = jobHistoryRetention.maxIngestJobs;
     }
-    void persistJobStateIfConfigured();
+    saveJobStateInBackground();
 
     return job;
   };
@@ -1554,7 +1609,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
     job.chunkCount = input.chunkCount;
     job.documentCount = input.documentCount;
     job.extractorNames = input.extractorNames;
-    void persistJobStateIfConfigured();
+    saveJobStateInBackground();
   };
 
   const failIngestJob = (
@@ -1568,7 +1623,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
     job.elapsedMs = finishedAt - job.startedAt;
     job.error = error;
     job.extractorNames = extractorNames;
-    void persistJobStateIfConfigured();
+    saveJobStateInBackground();
   };
 
   const createAdminAction = (
@@ -1588,7 +1643,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
     if (adminActions.length > jobHistoryRetention.maxAdminActions) {
       adminActions.length = jobHistoryRetention.maxAdminActions;
     }
-    void persistJobStateIfConfigured();
+    saveJobStateInBackground();
 
     return record;
   };
@@ -1613,7 +1668,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
     if (bucket.length > maxJobs) {
       bucket.length = maxJobs;
     }
-    void persistJobStateIfConfigured();
+    saveJobStateInBackground();
 
     return job;
   };
@@ -1623,7 +1678,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
     record.status = "completed";
     record.finishedAt = finishedAt;
     record.elapsedMs = finishedAt - record.startedAt;
-    void persistJobStateIfConfigured();
+    saveJobStateInBackground();
   };
 
   const failAdminAction = (record: RAGAdminActionRecord, error: string) => {
@@ -1632,7 +1687,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
     record.finishedAt = finishedAt;
     record.elapsedMs = finishedAt - record.startedAt;
     record.error = error;
-    void persistJobStateIfConfigured();
+    saveJobStateInBackground();
   };
 
   const completeAdminJob = (job: RAGAdminJobRecord) => {
@@ -1640,7 +1695,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
     job.status = "completed";
     job.finishedAt = finishedAt;
     job.elapsedMs = finishedAt - job.startedAt;
-    void persistJobStateIfConfigured();
+    saveJobStateInBackground();
   };
 
   const failAdminJob = (job: RAGAdminJobRecord, error: string) => {
@@ -1649,7 +1704,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
     job.finishedAt = finishedAt;
     job.elapsedMs = finishedAt - job.startedAt;
     job.error = error;
-    void persistJobStateIfConfigured();
+    saveJobStateInBackground();
   };
 
   const runSearchTracePrune = async (
@@ -1683,6 +1738,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
 
       completeAdminJob(job);
       completeAdminAction(action);
+      recordRAGJobSuccess("prune", ragObjectId(searchTraceStore));
       searchTraceRuntime.lastError = undefined;
       searchTraceRuntime.lastFinishedAt = job.finishedAt;
       searchTraceRuntime.lastResult = result;
@@ -1719,6 +1775,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Search trace prune failed";
+      recordRAGJobFailure("prune", ragObjectId(searchTraceStore), error);
       failAdminJob(job, message);
       failAdminAction(action, message);
       searchTraceRuntime.lastError = message;
@@ -1824,7 +1881,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
       usage,
     });
 
-    await store.set(conversationId, conv);
+    await watchRAG("answers", "save", () => store.set(conversationId, conv));
   };
 
   const handleCancel = (conversationId: string) => {
@@ -1908,6 +1965,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
   ) => {
     const assistantMessageId = generateId();
     const conversationId = rawConversationId ?? generateId();
+    let controller: AbortController | undefined;
     try {
       const parsed = parseProvider(rawContent);
       const { content, providerName } = parsed;
@@ -1943,7 +2001,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
         config.embeddingModel,
       );
 
-      const controller = new AbortController();
+      controller = new AbortController();
       abortControllers.set(conversationId, controller);
       const { ragContext, sources, trace } = rag;
       const retrievedAt = Date.now();
@@ -1992,7 +2050,10 @@ export const ragChat = (config: RAGChatPluginConfig) => {
           config.onComplete?.(conversationId, fullResponse, usage, sources);
         },
       });
+      recordRAGSuccess("answers", "chat");
     } catch (error) {
+      if (!controller?.signal.aborted)
+        recordRAGFailure("answers", "chat", error);
       abortControllers.delete(conversationId);
       sendWebSocketError(ws, error, conversationId, assistantMessageId);
     }
@@ -8285,7 +8346,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
     if (isRAGDocumentChunkArray(chunksValue)) {
       const job = createIngestJob("chunks", chunksValue.length);
       try {
-        await ragStore.upsert({ chunks: chunksValue });
+        await storeChunks(ragStore, { chunks: chunksValue });
         completeIngestJob(job, { chunkCount: chunksValue.length });
 
         return { count: chunksValue.length, ok: true };
@@ -8312,7 +8373,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
             extractors,
             urls: urlsValue,
           });
-          await ragStore.upsert(prepared);
+          await storeChunks(ragStore, prepared);
           completeIngestJob(job, {
             chunkCount: prepared.chunks.length,
             documentCount: urlsValue.length,
@@ -8357,7 +8418,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
             extractors,
             uploads: uploadsValue,
           });
-          await ragStore.upsert(prepared);
+          await storeChunks(ragStore, prepared);
           completeIngestJob(job, {
             chunkCount: prepared.chunks.length,
             documentCount: uploadsValue.length,
@@ -8402,7 +8463,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
       const prepared = buildRAGUpsertInputFromDocuments({
         documents: documentsValue,
       });
-      await ragStore.upsert(prepared);
+      await storeChunks(ragStore, prepared);
       completeIngestJob(job, {
         chunkCount: prepared.chunks.length,
         documentCount: documentsValue.length,
@@ -11881,7 +11942,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
     const job = createAdminJob("analyze_backend");
 
     try {
-      await ragStore.analyze();
+      await watchStore(ragStore, "analyze", () => ragStore.analyze?.());
       const action = createAdminAction("analyze_backend");
       completeAdminJob(job);
       completeAdminAction(action);
@@ -11910,7 +11971,9 @@ export const ragChat = (config: RAGChatPluginConfig) => {
     const job = createAdminJob("rebuild_native_index");
 
     try {
-      await ragStore.rebuildNativeIndex();
+      await watchStore(ragStore, "rebuild", () =>
+        ragStore.rebuildNativeIndex?.(),
+      );
       const action = createAdminAction("rebuild_native_index");
       completeAdminJob(job);
       completeAdminAction(action);
@@ -12222,132 +12285,138 @@ export const ragChat = (config: RAGChatPluginConfig) => {
       .get(
         `${path}/sse/:conversationId/:messageId`,
         async function* ({ params }) {
-          const { conversationId, messageId } = params;
-          const conversation = await store.get(conversationId);
-
-          if (!conversation) {
-            yield {
-              data: renderers.error("Conversation not found"),
-              event: "status",
-            };
-
-            return;
-          }
-
-          const lastMessage = conversation.messages.findLast(
-            (message) => message.id === messageId && message.role === "user",
-          );
-
-          if (!lastMessage) {
-            yield {
-              data: renderers.error("Message not found"),
-              event: "status",
-            };
-
-            return;
-          }
-
-          const parsed = parseProvider(lastMessage.content);
-          const { content, providerName } = parsed;
-          const model = resolveModel(config, parsed);
-          const assistantMessageId = generateId();
-          const retrievalStartedAt = Date.now();
-          yield {
-            data: renderers.ragRetrieving({
-              conversationId,
-              messageId,
-              retrievalStartedAt,
-            }),
-            event: "retrieval",
-          };
-          const provider = config.provider(providerName);
-          const { ragContext, sources, trace } = await buildRAGContextFromQuery(
-            config,
-            topK,
-            scoreThreshold,
-            content,
-            config.embedding,
-            config.embeddingModel,
-          );
-          const retrievedAt = Date.now();
-          const retrievalDurationMs = retrievedAt - retrievalStartedAt;
-
-          yield {
-            data: "",
-            event: "retrieval",
-          };
-
-          yield {
-            data: renderers.ragRetrieved(sources, {
-              conversationId,
-              messageId,
-              retrievalDurationMs,
-              retrievalStartedAt,
-              retrievedAt,
-              trace,
-            }),
-            event: "sources",
-          };
-
-          const controller = new AbortController();
-          abortControllers.set(conversationId, controller);
-
-          const history = buildHistory(conversation);
-          const lastMessageIndex = conversation.messages.findIndex(
-            (message) => message.id === messageId,
-          );
-          const userHistory =
-            lastMessageIndex >= 0
-              ? history.slice(0, lastMessageIndex)
-              : history;
-          const messageWithContext = buildUserMessage(
-            content,
-            lastMessage.attachments,
-            ragContext,
-          );
-          const sseStream = streamAIToSSE(
-            conversationId,
-            assistantMessageId,
-            {
-              completeMeta: includeCompleteSources ? { sources } : undefined,
-              contextPolicy: config.contextPolicy,
-              maxTurns: config.maxTurns,
-              messages: [...userHistory, messageWithContext],
-              model,
-              provider,
-              signal: controller.signal,
-              systemPrompt: config.systemPrompt,
-              reasoning: resolveReasoning(config, providerName, model),
-              tools: resolveTools(config, providerName, model),
-              onComplete: async (fullResponse, usage) => {
-                await appendAssistantMessage(
-                  conversationId,
-                  assistantMessageId,
-                  fullResponse,
-                  sources,
-                  usage,
-                  model,
-                  retrievalStartedAt,
-                  retrievedAt,
-                  retrievalDurationMs,
-                );
-                config.onComplete?.(
-                  conversationId,
-                  fullResponse,
-                  usage,
-                  sources,
-                );
-                abortControllers.delete(conversationId);
-              },
-            },
-            renderers,
-          );
-
-          for await (const event of sseStream) {
-            yield event;
+          try {
+            yield* answerOverSSE(params);
+          } catch (error) {
+            recordRAGFailure("answers", "chat", error);
+            throw error;
           }
         },
       );
+
+    async function* answerOverSSE(params: {
+      conversationId: string;
+      messageId: string;
+    }) {
+      const { conversationId, messageId } = params;
+      const conversation = await store.get(conversationId);
+
+      if (!conversation) {
+        yield {
+          data: renderers.error("Conversation not found"),
+          event: "status",
+        };
+
+        return;
+      }
+
+      const lastMessage = conversation.messages.findLast(
+        (message) => message.id === messageId && message.role === "user",
+      );
+
+      if (!lastMessage) {
+        yield {
+          data: renderers.error("Message not found"),
+          event: "status",
+        };
+
+        return;
+      }
+
+      const parsed = parseProvider(lastMessage.content);
+      const { content, providerName } = parsed;
+      const model = resolveModel(config, parsed);
+      const assistantMessageId = generateId();
+      const retrievalStartedAt = Date.now();
+      yield {
+        data: renderers.ragRetrieving({
+          conversationId,
+          messageId,
+          retrievalStartedAt,
+        }),
+        event: "retrieval",
+      };
+      const provider = config.provider(providerName);
+      const { ragContext, sources, trace } = await buildRAGContextFromQuery(
+        config,
+        topK,
+        scoreThreshold,
+        content,
+        config.embedding,
+        config.embeddingModel,
+      );
+      const retrievedAt = Date.now();
+      const retrievalDurationMs = retrievedAt - retrievalStartedAt;
+
+      yield {
+        data: "",
+        event: "retrieval",
+      };
+
+      yield {
+        data: renderers.ragRetrieved(sources, {
+          conversationId,
+          messageId,
+          retrievalDurationMs,
+          retrievalStartedAt,
+          retrievedAt,
+          trace,
+        }),
+        event: "sources",
+      };
+
+      const controller = new AbortController();
+      abortControllers.set(conversationId, controller);
+
+      const history = buildHistory(conversation);
+      const lastMessageIndex = conversation.messages.findIndex(
+        (message) => message.id === messageId,
+      );
+      const userHistory =
+        lastMessageIndex >= 0 ? history.slice(0, lastMessageIndex) : history;
+      const messageWithContext = buildUserMessage(
+        content,
+        lastMessage.attachments,
+        ragContext,
+      );
+      const sseStream = streamAIToSSE(
+        conversationId,
+        assistantMessageId,
+        {
+          completeMeta: includeCompleteSources ? { sources } : undefined,
+          contextPolicy: config.contextPolicy,
+          maxTurns: config.maxTurns,
+          messages: [...userHistory, messageWithContext],
+          model,
+          provider,
+          signal: controller.signal,
+          systemPrompt: config.systemPrompt,
+          reasoning: resolveReasoning(config, providerName, model),
+          tools: resolveTools(config, providerName, model),
+          onComplete: async (fullResponse, usage) => {
+            await appendAssistantMessage(
+              conversationId,
+              assistantMessageId,
+              fullResponse,
+              sources,
+              usage,
+              model,
+              retrievalStartedAt,
+              retrievedAt,
+              retrievalDurationMs,
+            );
+            config.onComplete?.(conversationId, fullResponse, usage, sources);
+            abortControllers.delete(conversationId);
+          },
+        },
+        renderers,
+      );
+
+      for await (const event of sseStream) {
+        yield event;
+      }
+      recordRAGSuccess("answers", "chat");
+    }
   };
 
   const app = new Elysia()
@@ -14777,7 +14846,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
 
       const job = createAdminJob("clear_index");
       try {
-        await ragStore.clear?.();
+        await watchStore(ragStore, "delete", () => ragStore.clear?.());
         const action = createAdminAction("clear_index");
         completeAdminJob(job);
         completeAdminAction(action);
