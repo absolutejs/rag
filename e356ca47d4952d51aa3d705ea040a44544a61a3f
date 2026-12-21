@@ -1,0 +1,38 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Temporary local signing key. No CI trust granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAMoLVIVquOonWkJyGky0uQHc3bANCVLJUcCLcv/2+hVQ=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "e356ca47d4952d51aa3d705ea040a44544a61a3f",
+    "tree": "3eebfac2df33d9086932a84843849ae3a954c630",
+    "repository": "https://github.com/absolutejs/rag",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.2",
+    "scope": "Local package checks and signed tarball. CI builds independently.",
+    "environment": {
+      "NODE_OPTIONS": "--max-old-space-size=2280",
+      "TELEMETRY_OFF": "1"
+    },
+    "artifact": "rag.tgz",
+    "artifactSha256": "6eed4d03eebf2f482fe0f8bbc6f72141d9ad0066ff774b85619846aaef1360ec",
+    "logSha256": "32881a44886962cadaef39849d133c414ea032e454165082b66e04ba233d3c7f",
+    "proof": {
+      "bun": "1.4.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail\nbun install --frozen-lockfile\nexport PATH=$HOME/.bvm/versions/1.4.4:$PATH\nbun run typecheck\nbun run test:research-types\nbun run lint\nexport PATH=$HOME/.bvm/versions/1.4.2:$PATH\nbun run build\nexport POSTGRES_PASSWORD=$(openssl rand -hex 16);id=$(docker run --rm -d --memory=550m --cpus=1 --tmpfs /var/lib/postgresql/data:size=260m -e POSTGRES_PASSWORD -p 127.0.0.1::5432 pgvector/pgvector:pg17);trap \"docker stop $id >/dev/null\" EXIT;for i in {1..20};do docker exec \"$id\" pg_isready -h 127.0.0.1 -U postgres >/dev/null && break;sleep 1;done;url=postgres://postgres:$POSTGRES_PASSWORD@$(docker port \"$id\" 5432/tcp)/postgres;export WEB_INDEX_TEST_DATABASE_URL=$url RESEARCH_TEST_DATABASE_URL=$url RAG_POSTGRES_TEST_URL=$url RESEARCH_TEST_CHROMIUM=/usr/bin/google-chrome\nbun test --max-concurrency=1 >\"$W/full.log\" 2>&1 || { tail -24 \"$W/full.log\";exit 1; }\ncat \"$W/full.log\"\ngrep -Eq '^ 0 fail$' \"$W/full.log\"\nif grep -E '^ [1-9][0-9]* skip$' \"$W/full.log\";then exit 1;fi\nbun run check:package\nbun pm pack --ignore-scripts --quiet --filename \"$W/rag.tgz\"\nsha256sum \"$W/rag.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-21T08:45:52.938Z",
+      "sourceTree": "3eebfac2df33d9086932a84843849ae3a954c630",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "57b60b06aa0ed54ef55e3a739c7d22154f3d7335ceb9c96ea2becb77baa0797d",
+        "signature": "uCHbDnyJwp0LJuz2WlC36SWOVF+l8FfDE3fLfP4iR5Bw49UEOB1Wz9tcAxJ6erq/qVI3zimM9yyRsApzJqUdBg=="
+      }
+    }
+  },
+  "signatureOfCompactJson": "TpZ43UXZxAXv4DLT8u6IpqTGSfAZMl7NZzXxihp6GEhCuVmbcRqEotz2x5Ok2BBjn9ZdbnPgEEuoZpB2hOHNAg=="
+}
