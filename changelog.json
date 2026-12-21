@@ -6,6 +6,20 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Use a discovered alternate for confirmed missing research pages within the existing read limit",
+					"symbols": [
+						"researchReadLimitation",
+						"createResearch"
+					]
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.32.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Opt in to planner-selected alternate sources after access denial within existing research read limits.",
 					"symbols": [
 						"createResearch",

@@ -1,4 +1,4 @@
-export { createResearch } from "./runtime";
+export { createResearch, researchReadLimitation } from "./runtime";
 export {
   researchPlugin,
   renderResearchResult,

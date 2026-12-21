@@ -3,7 +3,10 @@ import { Type } from "@sinclair/typebox";
 import { Elysia, t } from "elysia";
 import { Type as ModernType } from "typebox";
 import { checkResearchValue } from "../src/research/schema";
-import { createResearch } from "../src/research/runtime";
+import {
+  createResearch,
+  researchReadLimitation,
+} from "../src/research/runtime";
 import {
   bindResearchReview,
   researchLeaves,
@@ -1474,7 +1477,31 @@ describe("source transport failures preserve useful research", () => {
   });
 });
 
-test("read plans use discovered independent alternatives only after denial and within the original budget", async () => {
+test("only a final HTTP 404 qualifies as a missing research page", () => {
+  const attempt = (httpStatus: number) => ({
+    method: "http" as const,
+    status: "http_error",
+    httpStatus,
+  });
+  expect(
+    researchReadLimitation("http_error", {
+      attempts: [attempt(404), attempt(503)],
+    }),
+  ).toBeUndefined();
+  expect(
+    researchReadLimitation("http_error", {
+      attempts: [attempt(503), attempt(404)],
+    }),
+  ).toBe("missing");
+  expect(
+    researchReadLimitation("accounting_failure", { attempts: [attempt(404)] }),
+  ).toBeUndefined();
+  expect(
+    researchReadLimitation("http_error", { attempts: [] }),
+  ).toBeUndefined();
+});
+
+test("read plans use discovered independent alternatives after denial or a missing page and within the original budget", async () => {
   const { WebReadError } = await import("../src/web/transport");
   const other = "https://reports.example.org/annual";
   const sibling = "https://example.com/second";
@@ -1483,6 +1510,11 @@ test("read plans use discovered independent alternatives only after denial and w
     [false, 2, "access_blocked", false],
     [true, 1, "access_blocked", false],
     [true, 2, "http_error", false],
+    [true, 2, 404, true],
+    [true, 2, 500, false],
+    [true, 2, 429, false],
+    [true, 1, 404, false],
+    [false, 2, 404, false],
     [true, 2, null, false],
   ] as const) {
     const reads: string[] = [];
@@ -1517,8 +1549,15 @@ test("read plans use discovered independent alternatives only after denial and w
       ),
       reader: async ({ url }) => {
         reads.push(url);
-        if (failure && url === source.url)
+        if (failure && url === source.url) {
+          if (typeof failure === "number")
+            throw new WebReadError("http_error", "Unavailable", {
+              attempts: [
+                { method: "http", status: "http_error", httpStatus: failure },
+              ],
+            });
           throw new WebReadError(failure, "Denied");
+        }
         return {
           status: "ok",
           url,
@@ -1540,7 +1579,9 @@ test("read plans use discovered independent alternatives only after denial and w
       { query: "Example" },
     );
     expect(reads).toEqual(recover ? [source.url, other] : [source.url]);
-    expect(result.sourceFailures?.[0]?.code).toBe(failure ?? undefined);
+    expect(result.sourceFailures?.[0]?.code).toBe(
+      typeof failure === "number" ? "http_error" : (failure ?? undefined),
+    );
     expect(calls).toHaveLength(3);
     if (recover)
       expect(

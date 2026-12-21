@@ -1,4 +1,4 @@
-import { webReadDiagnostics } from "../web/transport";
+import { webReadDiagnostics, type WebReadDiagnostics } from "../web/transport";
 import { recordRAGFailure, recordRAGSuccess } from "../healthLog";
 import { researchKey } from "./store";
 import { selectResearchExcerpts } from "./sourceExcerpts";
@@ -57,8 +57,20 @@ const RecoveryPlanSchema = Type.Object({
   ...PlanSchema.properties,
   alternateUrls: Type.Optional(Type.Array(Type.String())),
 });
+/** Only the final attempt establishes a missing page. Generic transport
+ * failures and earlier attempts are not evidence of a missing source. */
+export const researchReadLimitation = (
+  code: string,
+  read?: WebReadDiagnostics,
+) => {
+  if (code === "access_blocked") return "blocked" as const;
+  if (code === "http_error" && read?.attempts?.at(-1)?.httpStatus === 404)
+    return "missing" as const;
+  return undefined;
+};
+
 const recoveryPrompt =
-  " Include alternateUrls in priority order for the same facts if a primary refuses access. Use only relevant, independently published alternatives on other hosts from the supplied search results. Never propose mirrors, proxies or access workarounds. Use [] if none qualify.";
+  " Include alternateUrls in priority order for the same facts if a primary refuses access or returns HTTP 404. Use only relevant, independently published alternatives on other hosts from the supplied search results. Never propose mirrors, proxies or access workarounds. Use [] if none qualify.";
 // Omitted no-action lists are recoverable without another model call. Do not
 // invent a completion decision or turn a non-terminal, actionless object into
 // a valid plan. Explicit nulls/wrong types still fail the full schema check.
@@ -831,7 +843,7 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
       const failures = result.sourceFailures ?? [];
       let remaining = failures
         .slice(before)
-        .filter((item) => item.code === "access_blocked").length;
+        .filter((item) => researchReadLimitation(item.code, item.read)).length;
       if (!remaining) return;
       const host = (url: string) => {
         try {
@@ -842,9 +854,9 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
           return "";
         }
       };
-      const denied = new Set(
+      const unavailableHosts = new Set(
         failures
-          .filter((item) => item.code === "access_blocked")
+          .filter((item) => researchReadLimitation(item.code, item.read))
           .map((item) => host(item.url)),
       );
       // Only admitted search hits, never invented URLs. Alternate failures do
@@ -854,7 +866,7 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
         const hostname = host(url);
         if (
           !hostname ||
-          denied.has(hostname) ||
+          unavailableHosts.has(hostname) ||
           urls.has(url) ||
           !result.sources.some(
             (item) => item.url === url && !item.contentFetchedAt,
@@ -862,7 +874,7 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
         )
           continue;
         remaining--;
-        denied.add(hostname);
+        unavailableHosts.add(hostname);
         await doRead(url);
       }
     };
