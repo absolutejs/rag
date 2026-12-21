@@ -203,6 +203,7 @@ export const anthropicOCR = (config: AnthropicOCRConfig): RAGOCRProvider => {
           "x-api-key": config.apiKey,
         },
         method: "POST",
+        redirect: "error",
       });
 
       if (!response.ok) {
@@ -275,6 +276,7 @@ export const geminiOCR = (config: GeminiOCRConfig): RAGOCRProvider => {
             "Content-Type": "application/json",
           },
           method: "POST",
+          redirect: "error",
         },
       );
 
@@ -334,6 +336,7 @@ export const ollamaOCR = (config: OllamaOCRConfig = {}): RAGOCRProvider => {
           "Content-Type": "application/json",
         },
         method: "POST",
+        redirect: "error",
       });
 
       if (!response.ok) {
@@ -378,6 +381,7 @@ export const ollamaTranscriber = (
           "Content-Type": "application/json",
         },
         method: "POST",
+        redirect: "error",
       });
 
       if (!response.ok) {
@@ -436,6 +440,7 @@ export const openaiOCR = (config: OpenAIOCRConfig): RAGOCRProvider => {
           "Content-Type": "application/json",
         },
         method: "POST",
+        redirect: "error",
       });
 
       if (!response.ok) {
@@ -470,6 +475,7 @@ export const openaiTranscriber = (
           Authorization: `Bearer ${config.apiKey}`,
         },
         method: "POST",
+        redirect: "error",
       });
 
       if (!response.ok) {

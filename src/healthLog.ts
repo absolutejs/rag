@@ -1,3 +1,4 @@
+import { spendCall } from "@absolutejs/billing/spend";
 // What the package saw while it ran, for the checks in
 // `@absolutejs/rag/health`: searches, embedding and reranking calls, store
 // operations, indexing, OCR and transcription, source syncs, web index and
@@ -303,7 +304,15 @@ export const watchEmbed = <
         provider.embed,
         input.model ?? provider.defaultModel,
       ),
-      () => provider.embed(input),
+      () =>
+        spendCall(
+          {
+            kind: "embedding",
+            route: input.model ?? provider.defaultModel ?? "custom",
+            input,
+          },
+          () => provider.embed(input),
+        ),
       input.signal,
     );
   log.recorders.add(watched);

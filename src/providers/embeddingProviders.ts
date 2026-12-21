@@ -1,6 +1,4 @@
-import type {
-  RAGEmbeddingProvider,
-} from "../../types/engine";
+import type { RAGEmbeddingProvider } from "../../types/engine";
 import type {
   GeminiEmbeddingsConfig,
   OllamaEmbeddingsConfig,
@@ -153,6 +151,7 @@ export const geminiEmbeddings = (
             "Content-Type": "application/json",
           },
           method: "POST",
+          redirect: "error",
           signal,
         },
       );
@@ -219,6 +218,7 @@ export const ollamaEmbeddings = (
           "Content-Type": "application/json",
         },
         method: "POST",
+        redirect: "error",
         signal,
       });
 
@@ -272,6 +272,7 @@ export const openaiEmbeddings = (
           "Content-Type": "application/json",
         },
         method: "POST",
+        redirect: "error",
         signal,
       });
 

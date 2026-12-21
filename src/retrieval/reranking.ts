@@ -1,3 +1,4 @@
+import { spendCall } from "@absolutejs/billing/spend";
 import type {
   RAGQueryResult,
   RAGRerankerInput,
@@ -2042,12 +2043,23 @@ export const createHeuristicRAGReranker = (
         }));
     },
   });
+const guardedRerank = Symbol.for("@absolutejs/rag/spend-rerank/1");
 export const createRAGReranker = (
   options: CreateRAGRerankerOptions,
 ): RAGRerankerProvider => ({
   defaultModel: options.defaultModel,
   providerName: options.providerName,
-  rerank: options.rerank,
+  rerank: Reflect.get(options.rerank, guardedRerank)
+    ? options.rerank
+    : Object.defineProperty(
+        (input: RAGRerankerInput) =>
+          spendCall(
+            { kind: "rerank", route: options.providerName ?? "custom", input },
+            async () => options.rerank(input),
+          ),
+        guardedRerank,
+        { value: true },
+      ),
 });
 export const resolveRAGReranker = (
   reranker: RAGRerankerProviderLike | undefined,
@@ -2057,12 +2069,8 @@ export const resolveRAGReranker = (
   }
 
   if (typeof reranker === "function") {
-    return {
-      defaultModel: undefined,
-      providerName: undefined,
-      rerank: reranker,
-    } satisfies RAGRerankerProvider;
+    return createRAGReranker({ rerank: reranker });
   }
 
-  return reranker;
+  return createRAGReranker(reranker);
 };

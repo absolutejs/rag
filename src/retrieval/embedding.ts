@@ -5,7 +5,7 @@ import type {
   RAGEmbeddingProviderLike,
 } from "../../types/engine";
 import type { CreateRAGEmbeddingProviderOptions } from "../../types/retrieval";
-import { watchEmbed } from "../healthLog";
+import { watchEmbed, claimRAGRecorder } from "../healthLog";
 
 const isEmbeddingProvider = (
   value: RAGEmbeddingProviderLike | undefined,
@@ -43,15 +43,14 @@ export const resolveRAGEmbeddingProvider = (
   const resolvedDefaultModel = provider.defaultModel ?? defaultModel;
   const embed = watchEmbed(provider);
 
+  const resolved = (input: RAGEmbeddingInput) =>
+    embed({ ...input, model: input.model ?? resolvedDefaultModel });
+  claimRAGRecorder(resolved);
   return {
     cacheNamespace: provider.cacheNamespace,
     defaultModel: resolvedDefaultModel,
     dimensions: provider.dimensions,
-    embed: (input: RAGEmbeddingInput) =>
-      embed({
-        ...input,
-        model: input.model ?? resolvedDefaultModel,
-      }),
+    embed: resolved,
   };
 };
 

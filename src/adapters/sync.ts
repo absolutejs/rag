@@ -1,3 +1,4 @@
+import { watchEmbed } from "../healthLog";
 import {
   createSyncEngine,
   createTextIndex,
@@ -98,7 +99,7 @@ export const createSyncRAGStore = (
     }),
   );
 
-  const embed = async (input: RAGEmbeddingInput) => {
+  const rawEmbed = async (input: RAGEmbeddingInput) => {
     if (options.embedding) {
       return options.embedding(input);
     }
@@ -108,6 +109,7 @@ export const createSyncRAGStore = (
 
     return normalizeVector(createRAGVector(input.text, dimensions));
   };
+  const embed = watchEmbed({ embed: options.embedding ?? rawEmbed });
 
   const matchesFilter = (
     record: StoredRecord,

@@ -1,3 +1,4 @@
+import { spendCall } from "@absolutejs/billing/spend";
 /* Reading files is @absolutejs/documents' job. rag adds one thing: each
  * document keeps its chunking settings, an extractor's own or else the
  * input's, which documents doesn't know about. */
@@ -57,7 +58,10 @@ export const createRAGMediaTranscriber = (
   name: transcriber.name,
   transcribe: (input) =>
     watchRAG("extraction", `${transcriber.name}:transcribe`, () =>
-      transcriber.transcribe(input),
+      spendCall(
+        { kind: "extraction", route: transcriber.name + "/transcribe", input },
+        async () => transcriber.transcribe(input),
+      ),
     ),
 });
 export const createRAGOCRProvider = (
@@ -66,7 +70,10 @@ export const createRAGOCRProvider = (
   ...provider,
   extractText: (input) =>
     watchRAG("extraction", `${provider.name}:ocr`, () =>
-      provider.extractText(input),
+      spendCall(
+        { kind: "extraction", route: provider.name + "/extractText", input },
+        async () => provider.extractText(input),
+      ),
     ),
   name: provider.name,
 });

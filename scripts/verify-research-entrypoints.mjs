@@ -1,3 +1,4 @@
+import {withZeroCostSpend} from "@absolutejs/billing/spend";
 import assert from "node:assert/strict";
 import { createResearch } from "../dist/research/index.js";
 import { createWebpageReaderClient, isWebReadError, WebReadError } from "../dist/web/index.js";
@@ -16,7 +17,7 @@ const run = async (code, settlementFailure = false) => {
     reader: createWebpageReaderClient({ endpoint: "https://reader.example/read", fetch: async () => Response.json({ status: "error", text: "", error: { code, message: "Private provider detail" } }) }),
     admit: async (request) => ({ settle: async () => { if (settlementFailure && request.kind === "read") throw new WebReadError("access_blocked", "Accounting settlement failed"); } }),
   });
-  return runtime.extract({ schema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] } }, { query: "Example launch" });
+  return withZeroCostSpend({kind:"synthetic",maxMicros:0,allow:()=>true},()=>runtime.extract({ schema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] } }, { query: "Example launch" }));
 };
 for (const code of ["access_blocked", "authentication_required", "http_error", "reader_unavailable", "fetch_failed", "timeout"]) {
   const result = await run(code);

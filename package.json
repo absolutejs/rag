@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/rag",
-  "version": "0.32.0",
+  "version": "0.33.0",
   "homepage": "https://github.com/absolutejs/rag",
   "bugs": {
     "url": "https://github.com/absolutejs/rag/issues"
@@ -109,7 +109,8 @@
     "linkedom": "0.18.13",
     "robots-parser": "3.0.1",
     "typebox": "^1.4.8",
-    "@absolutejs/email": "^0.12.2"
+    "@absolutejs/email": "^0.12.2",
+    "@absolutejs/billing": "0.27.0"
   },
   "peerDependencies": {
     "@angular/core": "^21.0.0",
@@ -118,7 +119,7 @@
     "svelte": "^5.35.2",
     "vue": "^3.5.27",
     "@absolutejs/sync": ">=2.14.0 <5",
-    "@absolutejs/ai": ">=0.2.7 <0.13.0",
+    "@absolutejs/ai": ">=0.13.0 <0.14.0",
     "@absolutejs/health": ">=0.6.0 <0.8.0",
     "playwright-core": "^1.60.0"
   },
@@ -144,7 +145,7 @@
   },
   "devDependencies": {
     "@absolutejs/absolute": "0.20.0-beta.493",
-    "@absolutejs/ai": "0.12.0",
+    "@absolutejs/ai": "0.13.0",
     "@absolutejs/changelog": "^0.10.0",
     "@absolutejs/health": "0.7.0",
     "@absolutejs/rag-postgres": "0.1.1",

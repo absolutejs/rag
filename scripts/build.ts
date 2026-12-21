@@ -21,6 +21,7 @@ const serverBuild = await Bun.build({
     "src/client/ui.ts",
   ],
   external: [
+    "@absolutejs/billing/*",
     "typebox",
     "typebox/value",
     "@absolutejs/search",

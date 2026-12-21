@@ -387,3 +387,7 @@ const source = createRAGSnapshotSyncSource({
 ```
 
 Register createRAGSourceSchedule({name, pattern, sourceId, enqueue}) with Sync. The enqueue callback submits the source ID to the host queue. Its worker calls runRAGSourceJob(manager, sourceId), which waits for ingestion and propagates failures. Standalone hosts can keep using createRAGSyncScheduler.
+
+## Migrating to 0.33
+
+Install [Billing 0.27](https://github.com/absolutejs/billing/blob/main/docs/spend.md) and use AI 0.13 for generation. Wrap indexing, queries and stream consumption in the same authorized run. Embedding, reranking, OCR and transcription each require admission, including custom provider factories. Use an explicit trusted local policy for offline providers. Bind the exact provider, model, destination and request at the enforcing gateway. Treat arbitrary chargeable callbacks outside these factories as paid tools and wrap them with `paidTool`. Configure a fresh authorization after reviewed recovery.

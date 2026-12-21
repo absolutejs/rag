@@ -1,3 +1,4 @@
+import { watchEmbed } from "../healthLog";
 import { createRAGVector, normalizeVector, querySimilarity } from "./utils";
 import type {
   RAGBackendCapabilities,
@@ -69,7 +70,7 @@ export const createInMemoryRAGStore = (
     streamingIngestStatus: false,
   };
 
-  const embed = async (input: {
+  const rawEmbed = async (input: {
     text: string;
     model?: string;
     signal?: AbortSignal;
@@ -83,6 +84,7 @@ export const createInMemoryRAGStore = (
 
     return normalizeVector(createRAGVector(input.text, dimensions));
   };
+  const embed = watchEmbed({ embed: rawEmbed });
 
   const query = async (input: RAGQueryInput) => {
     const queryVector = normalizeVector(input.queryVector);

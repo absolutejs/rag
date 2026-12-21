@@ -1,3 +1,4 @@
+import { createRAGReranker } from "../retrieval/reranking";
 import type {
   RAGQueryResult,
   RAGRerankerInput,
@@ -68,7 +69,7 @@ const createHttpCrossEncoderReranker = (
   const fetchImpl = options.config.fetch ?? fetch;
   const defaultModel = options.config.defaultModel ?? options.fallbackModel;
 
-  return {
+  return createRAGReranker({
     defaultModel,
     providerName: options.providerName,
     rerank: async (input: RAGRerankerInput): Promise<RAGQueryResult[]> => {
@@ -87,6 +88,7 @@ const createHttpCrossEncoderReranker = (
           ...options.config.headers,
         },
         method: "POST",
+        redirect: "error",
       });
       if (!response.ok) {
         const detail = await readHttpErrorDetail(response);
@@ -102,7 +104,7 @@ const createHttpCrossEncoderReranker = (
       }
       return ranked;
     },
-  };
+  });
 };
 
 export const createCohereRAGReranker = (
