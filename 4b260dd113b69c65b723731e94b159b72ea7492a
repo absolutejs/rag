@@ -1,0 +1,38 @@
+{
+  "algorithm": "Ed25519",
+  "trust": "Temporary local signing key. No CI trust granted.",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAMoLVIVquOonWkJyGky0uQHc3bANCVLJUcCLcv/2+hVQ=\n-----END PUBLIC KEY-----\n",
+  "signed": {
+    "commit": "4b260dd113b69c65b723731e94b159b72ea7492a",
+    "tree": "5d110ba19cc02b6bc95859fc2640f081d5be5007",
+    "repository": "https://github.com/absolutejs/rag",
+    "platform": "linux",
+    "architecture": "x64",
+    "bun": "1.4.2",
+    "scope": "Local package checks and signed tarball. CI builds independently.",
+    "environment": {
+      "NODE_OPTIONS": "--max-old-space-size=2280",
+      "TELEMETRY_OFF": "1"
+    },
+    "artifact": "rag.tgz",
+    "artifactSha256": "76d19b4222912f810e9d5ce3f048b0823288f29cead3c3a0e4a899aef54aa17c",
+    "logSha256": "fad1a78661f2543021414a30ad6febbf0ab452dc53ec4edcc0129b3a19b838b7",
+    "proof": {
+      "bun": "1.4.2",
+      "command": [
+        "bash",
+        "-c",
+        "set -eo pipefail\nbun install --frozen-lockfile\nexport PATH=$HOME/.bvm/versions/1.4.4:$PATH\nbun run typecheck\nbun run test:research-types\nexport PATH=$HOME/.bvm/versions/1.4.2:$PATH\nbun run build\nbun test --max-concurrency=1\nbun run check:package\nbun pm pack --ignore-scripts --quiet --filename \"$W/rag.tgz\"\nsha256sum \"$W/rag.tgz\""
+      ],
+      "contractVersion": 1,
+      "createdAt": "2026-12-21T08:29:14.923Z",
+      "sourceTree": "5d110ba19cc02b6bc95859fc2640f081d5be5007",
+      "attestation": {
+        "algorithm": "ed25519",
+        "keyId": "57b60b06aa0ed54ef55e3a739c7d22154f3d7335ceb9c96ea2becb77baa0797d",
+        "signature": "SiI1Qj+QOIsgYeWuYH8xRLzszsFfpLJZEJCxpymHDTiwnI223pEWOBBx6IWym4mm8eoDIv/aLDUn+ZWAUe1nBA=="
+      }
+    }
+  },
+  "signatureOfCompactJson": "dmHvA3LkP01xZVAnfi/D2VEsBN9zypfr8y714VfZHT8qiQLDAPQeLeinTwyzM8EXMNqH9uHMORqUahD9KY6nDQ=="
+}
