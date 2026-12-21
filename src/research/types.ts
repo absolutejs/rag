@@ -137,6 +137,9 @@ export type ResearchLimits = {
 export type ResearchConfig = {
   /** Trusted host opt-in: retain blocked destination failures, exclude their source evidence, and continue other sources. The reader still enforces all URL/DNS protections. Default false; never recovers accounting failures. */
   excludeBlockedSources?: boolean;
+  /** Ask existing read plans for relevant alternate sources. After access denial,
+   * spend at most one spare read per denied primary, without increasing limits. */
+  recoverBlockedReads?: boolean;
   /** Bounded factual correction passes after review. Default 0, maximum 2. Every correction is extracted and independently reviewed again. */
   evidenceRepairs?: number;
   /** Capacity reserved within the existing limits for review-identified gaps. */

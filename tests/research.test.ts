@@ -1473,3 +1473,78 @@ describe("source transport failures preserve useful research", () => {
     expect(events[0]?.read?.code).toBe("accounting_failure");
   });
 });
+
+test("read plans use discovered independent alternatives only after denial and within the original budget", async () => {
+  const { WebReadError } = await import("../src/web/transport");
+  const other = "https://reports.example.org/annual";
+  const sibling = "https://example.com/second";
+  for (const [enabled, limit, failure, recover] of [
+    [true, 2, "access_blocked", true],
+    [false, 2, "access_blocked", false],
+    [true, 1, "access_blocked", false],
+    [true, 2, "http_error", false],
+    [true, 2, null, false],
+  ] as const) {
+    const reads: string[] = [];
+    const calls: unknown[] = [];
+    const runtime = createResearch({
+      recoverBlockedReads: enabled,
+      limits: { reads: limit, rounds: 1 },
+      search: {
+        ...search(),
+        search: async (input) => ({
+          ...(await search().search(input)),
+          sources: [
+            source,
+            { ...source, url: sibling },
+            { ...source, url: other },
+          ],
+        }),
+      },
+      model: "fixture",
+      provider: model(
+        [
+          {
+            queries: [],
+            urls: [source.url],
+            alternateUrls: ["https://unlisted.example.org/", sibling, other],
+            done: true,
+          },
+          { name: "Example" },
+          modelReview,
+        ],
+        calls,
+      ),
+      reader: async ({ url }) => {
+        reads.push(url);
+        if (failure && url === source.url)
+          throw new WebReadError(failure, "Denied");
+        return {
+          status: "ok",
+          url,
+          finalUrl: url,
+          text: source.excerpts[0]!,
+          title: "Example",
+          method: "http",
+          truncated: false,
+          fetchedAt: source.retrievedAt,
+          attempts: [],
+          redirects: [],
+          limitations: [],
+          evidence: { links: [], images: [], media: [], canonicalUrl: null },
+        };
+      },
+    });
+    const result = await runtime.extract(
+      { schema: Type.Object({ name: Type.String() }) },
+      { query: "Example" },
+    );
+    expect(reads).toEqual(recover ? [source.url, other] : [source.url]);
+    expect(result.sourceFailures?.[0]?.code).toBe(failure ?? undefined);
+    expect(calls).toHaveLength(3);
+    if (recover)
+      expect(
+        result.sources.find((item) => item.url === other)?.contentFetchedAt,
+      ).toBe(source.retrievedAt);
+  }
+});

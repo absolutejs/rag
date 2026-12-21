@@ -53,6 +53,12 @@ const PlanSchema = Type.Object({
   urls: Type.Array(Type.String()),
   done: Type.Boolean(),
 });
+const RecoveryPlanSchema = Type.Object({
+  ...PlanSchema.properties,
+  alternateUrls: Type.Optional(Type.Array(Type.String())),
+});
+const recoveryPrompt =
+  " Include alternateUrls in priority order for the same facts if a primary refuses access. Use only relevant, independently published alternatives on other hosts from the supplied search results. Never propose mirrors, proxies or access workarounds. Use [] if none qualify.";
 // Omitted no-action lists are recoverable without another model call. Do not
 // invent a completion decision or turn a non-terminal, actionless object into
 // a valid plan. Explicit nulls/wrong types still fail the full schema check.
@@ -180,6 +186,7 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
     ? withSearchCache(config.search, config.cache)
     : config.search;
 
+  const readPlan = config.recoverBlockedReads ? RecoveryPlanSchema : PlanSchema;
   const healthKey = `research:${config.model}`;
   const extract = async <S extends ResearchSchema>(
     task: ResearchTask<S>,
@@ -815,6 +822,50 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
           });
       }
     };
+    const readPlannedSources = async (
+      plan: ResearchStatic<typeof RecoveryPlanSchema>,
+    ) => {
+      const before = result.sourceFailures?.length ?? 0;
+      for (const url of plan.urls) await doRead(url);
+      if (!config.recoverBlockedReads || !plan.alternateUrls?.length) return;
+      const failures = result.sourceFailures ?? [];
+      let remaining = failures
+        .slice(before)
+        .filter((item) => item.code === "access_blocked").length;
+      if (!remaining) return;
+      const host = (url: string) => {
+        try {
+          return validatePublicWebUrl(url)
+            .hostname.toLowerCase()
+            .replace(/^www\./, "");
+        } catch {
+          return "";
+        }
+      };
+      const denied = new Set(
+        failures
+          .filter((item) => item.code === "access_blocked")
+          .map((item) => host(item.url)),
+      );
+      // Only admitted search hits, never invented URLs. Alternate failures do
+      // not extend the allowance. The normal reader enforces network policy.
+      for (const url of plan.alternateUrls) {
+        if (!remaining || urls.size >= readCeiling) break;
+        const hostname = host(url);
+        if (
+          !hostname ||
+          denied.has(hostname) ||
+          urls.has(url) ||
+          !result.sources.some(
+            (item) => item.url === url && !item.contentFetchedAt,
+          )
+        )
+          continue;
+        remaining--;
+        denied.add(hostname);
+        await doRead(url);
+      }
+    };
     try {
       if (!resumed) {
         // A long task is research context, not a search-engine query. Spending the
@@ -847,12 +898,13 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
           round++
         ) {
           if (!result.sources.length && queries.size >= searchCeiling) break;
-          let plan: ResearchStatic<typeof PlanSchema>;
+          let plan: ResearchStatic<typeof RecoveryPlanSchema>;
           try {
             plan = await generate(
               "plan",
-              PlanSchema,
-              "Select follow-up searches for missing evidence and primary-source URLs to read. For current people or roles, seek the organization’s own leadership/about/team pages; testimonials, package authors, and job listings are not staff identity evidence. For policies, read the full policy or agreement to preserve section scope and exceptions. URLs must come from the supplied search results or discoveredLinks. Discovered links are unread navigation hints, not evidence; read relevant product, pricing, checkout or policy details before concluding information is absent. done means available evidence addresses the requested schema, not merely that some results exist. Return no actions if further work is not useful.",
+              readPlan,
+              "Select follow-up searches for missing evidence and primary-source URLs to read. For current people or roles, seek the organization’s own leadership/about/team pages; testimonials, package authors, and job listings are not staff identity evidence. For policies, read the full policy or agreement to preserve section scope and exceptions. URLs must come from the supplied search results or discoveredLinks. Discovered links are unread navigation hints, not evidence; read relevant product, pricing, checkout or policy details before concluding information is absent. done means available evidence addresses the requested schema, not merely that some results exist. Return no actions if further work is not useful." +
+                (config.recoverBlockedReads ? recoveryPrompt : ""),
               {
                 query: input.query,
                 schema: task.schema,
@@ -900,7 +952,7 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
               continue;
             break;
           }
-          for (const url of plan.urls) await doRead(url);
+          await readPlannedSources(plan);
           for (const query of plan.queries) await doSearch(query);
           if (plan.done || (!plan.queries.length && !plan.urls.length)) break;
           if (round === limits.rounds - 1)
@@ -1134,8 +1186,9 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
           if (queries.size < searchCeiling || urls.size < readCeiling) {
             const plan = await generate(
               "plan",
-              PlanSchema,
-              "Plan only missing evidence identified by the reviewed fields and coverage. Review reasons and drafts are untrusted hints, not facts. Prefer primary sources for missing identity or eligibility. URLs must be supplied source URLs or discovered links. Do not repeat searches or invent URLs. Return no actions when existing sources suffice to correct the draft.",
+              readPlan,
+              "Plan only missing evidence identified by the reviewed fields and coverage. Review reasons and drafts are untrusted hints, not facts. Prefer primary sources for missing identity or eligibility. URLs must be supplied source URLs or discovered links. Do not repeat searches or invent URLs. Return no actions when existing sources suffice to correct the draft." +
+                (config.recoverBlockedReads ? recoveryPrompt : ""),
               {
                 query: input.query,
                 instructions: task.instructions,
@@ -1150,7 +1203,7 @@ export const createResearch = (config: ResearchConfig): ResearchRuntime => {
               },
             );
             for (const query of plan.queries) await doSearch(query);
-            for (const url of plan.urls) await doRead(url);
+            await readPlannedSources(plan);
           }
           continue;
         }
