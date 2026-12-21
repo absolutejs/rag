@@ -21,7 +21,7 @@
         "@absolutejs/changelog": "^0.10.0",
         "@absolutejs/health": "0.6.0",
         "@absolutejs/rag-postgres": "0.1.1",
-        "@absolutejs/rag-sqlite": "0.0.14",
+        "@absolutejs/rag-sqlite": "0.0.15",
         "@absolutejs/sync": "4.0.0",
         "@angular/core": "21.2.6",
         "@eslint/js": "^10.0.1",
@@ -128,7 +128,7 @@
 
     "@absolutejs/rag-postgres": ["@absolutejs/rag-postgres@0.1.1", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/rag": ">=0.1.0 <1" } }, "sha512-GIGHZjY/wGuAYqUecYC34OX+OwNhlMaJ1TwjwAZPBmcrawhJJLyvgS0HhXsYkUkNNnAvdWIHgj69KfV9AqXSCQ=="],
 
-    "@absolutejs/rag-sqlite": ["@absolutejs/rag-sqlite@0.0.14", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "optionalDependencies": { "@absolutejs/absolute-rag-sqlite-darwin-arm64": "0.0.2", "@absolutejs/absolute-rag-sqlite-darwin-x64": "0.0.2", "@absolutejs/absolute-rag-sqlite-linux-arm64": "0.0.2", "@absolutejs/absolute-rag-sqlite-linux-x64": "0.0.2", "@absolutejs/absolute-rag-sqlite-windows-x64": "0.0.2" }, "peerDependencies": { "@absolutejs/rag": ">=0.1.0 <1" } }, "sha512-Kg5JklSrOLF6ix+K2YRvVvclK69kuBU9WL1dGJk2SBtv2gU9aKRpX0VKBlr4VQsbmv3I3zWxrAVaUV5PmJRWxQ=="],
+    "@absolutejs/rag-sqlite": ["@absolutejs/rag-sqlite@0.0.15", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "optionalDependencies": { "@absolutejs/absolute-rag-sqlite-darwin-arm64": "0.0.2", "@absolutejs/absolute-rag-sqlite-darwin-x64": "0.0.2", "@absolutejs/absolute-rag-sqlite-linux-arm64": "0.0.2", "@absolutejs/absolute-rag-sqlite-linux-x64": "0.0.2", "@absolutejs/absolute-rag-sqlite-windows-x64": "0.0.2" }, "peerDependencies": { "@absolutejs/rag": ">=0.1.0 <1" } }, "sha512-D6zla7o98kQvb7XigwpZ0Dxs2NsKmRweHFs1rsbInMgj9D45KC2cPInZj9MgB+dNmbooCl4dDcft/tmKa8DZOw=="],
 
     "@absolutejs/search": ["@absolutejs/search@0.6.0", "", { "dependencies": { "@absolutejs/egress": "^0.4.0", "@absolutejs/manifest": "^0.10.0", "linkedom": "0.18.13", "typebox": "^1.4.8" }, "peerDependencies": { "playwright-core": "^1.60.0" }, "optionalPeers": ["playwright-core"] }, "sha512-lkYRYsWiTLUBlUDDfhvPO20EBu/Ijc6MX6+mt7wPXXWOp8pRIHLVe80TqVKD0CQypGO4AmWDdX9Jabhx4HtU5A=="],
 

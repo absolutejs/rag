@@ -148,7 +148,7 @@
     "@absolutejs/changelog": "^0.10.0",
     "@absolutejs/health": "0.6.0",
     "@absolutejs/rag-postgres": "0.1.1",
-    "@absolutejs/rag-sqlite": "0.0.14",
+    "@absolutejs/rag-sqlite": "0.0.15",
     "@absolutejs/sync": "4.0.0",
     "@angular/core": "21.2.6",
     "@eslint/js": "^10.0.1",

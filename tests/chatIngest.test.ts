@@ -214,6 +214,7 @@ describe("ragChat ingest workflow", () => {
       dimensions: 2,
       mockEmbedding: async () => [1, 0],
       native: {
+        extensionPath: "/definitely/missing/sqlite-vec.so",
         mode: "vec0",
       },
     });

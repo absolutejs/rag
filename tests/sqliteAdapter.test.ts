@@ -289,6 +289,7 @@ describe("createSQLiteRAGStore", () => {
       db,
       dimensions: 2,
       native: {
+        extensionPath: "/definitely/missing/sqlite-vec.so",
         mode: "vec0",
       },
       mockEmbedding: (text) =>
@@ -542,6 +543,7 @@ describe("createSQLiteRAGStore", () => {
     const store = createSQLiteRAGStore({
       db,
       native: {
+        extensionPath: "/definitely/missing/sqlite-vec.so",
         mode: "vec0",
       },
       mockEmbedding: (text) =>
@@ -587,6 +589,7 @@ describe("createSQLiteRAGStore", () => {
       createSQLiteRAGStore({
         db,
         native: {
+          extensionPath: "/definitely/missing/sqlite-vec.so",
           mode: "vec0",
           requireAvailable: true,
         },

@@ -6299,6 +6299,31 @@ describe("RAG quality helpers", () => {
     );
   });
 
+  itIfSQLiteNative("finds the target when the rewrite changes the nearest vector", async () => {
+    const db = new Database(":memory:");
+    try {
+      const store = createSQLiteRAGStore({
+        db, dimensions: 2,
+        mockEmbedding: async (text) => text === adaptiveNativeBenchmarkQuery ? [1, 0] : [0, 1],
+        native: { mode: "vec0", requireAvailable: true },
+      });
+      const collection = createAdaptiveNativeBenchmarkCollection(store);
+      await collection.ingest({
+        chunks: createRAGNativeBackendBenchmarkCorpus({ noiseCount: 8 }),
+      });
+      const hits = await collection.search({
+        query: adaptiveNativeBenchmarkQuery,
+        filter: { lane: "focus" },
+        nativeQueryProfile: "latency",
+        retrieval: "vector",
+        topK: 1,
+      });
+      expect(hits[0]?.metadata?.documentId).toBe("focus-target");
+    } finally {
+      db.close();
+    }
+  });
+
   itIfSQLiteNative(
     "proves adaptive larger-corpus native planning on sqlite vec0 stores",
     async () => {
@@ -6307,8 +6332,8 @@ describe("RAG quality helpers", () => {
         store: createSQLiteRAGStore({
           db: new Database(":memory:"),
           dimensions: 2,
-          mockEmbedding: async (text) =>
-            text === adaptiveNativeBenchmarkQuery ? [1, 0] : [0, 1],
+          // Isolate planner depth from the independent rewrite recall test.
+          mockEmbedding: async () => [1, 0],
           native: {
             mode: "vec0",
             requireAvailable: true,

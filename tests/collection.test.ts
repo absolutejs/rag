@@ -1,3 +1,4 @@
+import { resolveAbsoluteSQLiteVec } from "@absolutejs/rag-sqlite";
 import { afterEach, describe, expect, it } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { Database } from "bun:sqlite";
@@ -1404,11 +1405,13 @@ describe("createRAGCollection", () => {
     );
   });
 
-  it("records sqlite query-plan metadata on vector trace stages", async () => {
+  it.each(resolveAbsoluteSQLiteVec().status === "resolved" ? [false, true] : [false])("records sqlite query-plan metadata on vector trace stages (native requested %s)", async (native) => {
     const store = createSQLiteRAGStore({
       db: new Database(":memory:"),
       dimensions: 2,
-      native: { mode: "vec0" },
+      native: native
+        ? { mode: "vec0", requireAvailable: true }
+        : { mode: "vec0", extensionPath: "/definitely/missing/sqlite-vec.so" },
       mockEmbedding: async () => [1, 0],
     });
     const collection = createRAGCollection({ store });
@@ -1455,21 +1458,21 @@ describe("createRAGCollection", () => {
 
     expect(vectorStage?.metadata).toMatchObject({
       sqliteQueryBackfillCount: 0,
-      sqliteQueryBackfillLimitReached: null,
+      sqliteQueryBackfillLimitReached: native ? false : null,
       sqliteQueryCandidateBudgetExhausted: false,
       sqliteQueryCandidateCoverage: "target_sized",
       sqliteQueryFilteredCandidates: 2,
       sqliteQueryJsRemainderClauseCount: 1,
       sqliteQueryJsRemainderRatio: 0.5,
-      sqliteQueryMode: "json_fallback",
-      sqliteQueryFillPolicyUsed: null,
-      sqliteQueryMinResultsSatisfied: null,
-      sqliteQueryMinResultsUsed: null,
+      sqliteQueryMode: native ? "native_vec0" : "json_fallback",
+      sqliteQueryFillPolicyUsed: native ? "satisfy_min_results" : null,
+      sqliteQueryMinResultsSatisfied: native ? true : null,
+      sqliteQueryMinResultsUsed: native ? 1 : null,
       sqliteQueryPushdownApplied: true,
       sqliteQueryPushdownClauseCount: 1,
       sqliteQueryPushdownCoverageRatio: 0.5,
       sqliteQueryPushdownMode: "partial",
-      sqliteQueryMaxBackfillsUsed: null,
+      sqliteQueryMaxBackfillsUsed: native ? 0 : null,
       sqliteQueryMultiplierUsed: 6,
       sqliteQueryReturnedCount: 1,
       sqliteQueryCandidateYieldRatio: 0.5,
