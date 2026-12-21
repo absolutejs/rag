@@ -483,8 +483,9 @@ export const mergeMetadata = (
 
 export const buildRAGUpsertInputFromURLs = async (
   input: RAGDocumentUrlIngestInput,
+  loader: import("./documentLoader").RAGDocumentURLLoader,
 ) => ({
-  chunks: prepareRAGDocuments(await loadRAGDocumentsFromURLs(input)).flatMap(
+  chunks: prepareRAGDocuments(await loadRAGDocumentsFromURLs(input,loader)).flatMap(
     (document) => document.chunks,
   ),
 });

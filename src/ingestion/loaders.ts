@@ -34,42 +34,32 @@ import {
 import { readFile, readdir } from "node:fs/promises";
 import { basename, extname, join, relative, resolve } from "node:path";
 
-// Let fetch negotiate the transport. Bun's explicit http2 option rejects
-// HTTPS origins that only serve HTTP/1.1, including some signed object URLs.
-const documentSource = (url: string) => {
-  const parsed = new URL(url);
-  if (
-    !parsed.username &&
-    !parsed.password &&
-    !Array.from(parsed.searchParams.keys()).some((key) =>
-      /^(?:x-amz-.+|x-goog-.+|signature|sig|token|access_token|api_key|key-pair-id)$/i.test(
-        key,
-      ),
-    )
-  )
-    return url;
-  return parsed.origin + parsed.pathname;
-};
+import {
+  documentSource,
+  mapDocumentURLs,
+  requireDocumentReader,
+  type RAGDocumentURLLoader,
+} from "./documentLoader";
 
 const readDocument = async (
   url: string,
-  request: (url: string) => Promise<Response> = (target) => fetch(target),
+  request: (url: string) => Promise<Response>,
 ) => {
   const source = documentSource(url);
-  const failure = "Failed to fetch RAG URL " + source;
-  const onFailure = (error: unknown): never => {
-    // Runtime errors may include the full presigned URL, even in the cause.
-    if (source === url) throw error;
+  const failure = "Failed to fetch RAG URL";
+  const onFailure = (): never => {
     throw new Error(failure);
   };
   const response = await Promise.resolve()
     .then(() => request(url))
     .catch(onFailure);
-  if (!response.ok) throw new Error(failure + ": " + response.status);
+  if (!response.ok || response.redirected) {
+    void response.body?.cancel().catch(() => {});
+    throw new Error(failure + ": " + response.status);
+  }
   const data = new Uint8Array(await response.arrayBuffer().catch(onFailure));
   return { response, data, source };
 };
-
 export const loadRAGDocumentFile = async (
   input: RAGDocumentFileInput,
 ): Promise<RAGIngestDocument> => {
@@ -95,7 +85,14 @@ export const loadRAGDocumentFile = async (
 
 export const loadRAGDocumentFromURL = async (
   input: RAGDocumentUrlInput,
-  fetchURL?: (url: string) => Promise<Response>,
+  loader: RAGDocumentURLLoader,
+): Promise<RAGIngestDocument> =>
+  readURLDocument(input, requireDocumentReader(loader));
+
+// Internal path for public discovery runs that already enforce Search policy.
+export const readURLDocument = async (
+  input: RAGDocumentUrlInput,
+  fetchURL: (url: string) => Promise<Response>,
 ): Promise<RAGIngestDocument> => {
   const url = input.url.trim();
   if (!url) {
@@ -117,8 +114,8 @@ export const loadRAGDocumentFromURL = async (
         ) ??
         inferFormatFromUrl(url),
       metadata: input.metadata,
-      name: basename(new URL(url).pathname),
-      source: input.source ?? source,
+      name: source === url ? basename(new URL(url).pathname) : "document",
+      source: input.source?.trim() === url ? source : (input.source ?? source),
       title: input.title,
     },
     input.extractors,
@@ -169,50 +166,53 @@ export const loadRAGDocumentsFromUploads = async (
 
 export const loadRAGDocumentsFromURLs = async (
   input: RAGDocumentUrlIngestInput,
+  loader: RAGDocumentURLLoader,
 ) => {
-  const documents = await Promise.all(
-    input.urls.map(async (urlInput) => {
-      const url = urlInput.url.trim();
-      if (!url) {
-        throw new Error("RAG URL is required");
-      }
+  const reader = requireDocumentReader(loader);
+  const documents = await mapDocumentURLs(input.urls, async (urlInput) => {
+    const url = urlInput.url.trim();
+    if (!url) {
+      throw new Error("RAG URL is required");
+    }
 
-      const { response, data, source } = await readDocument(url);
-      const loaded = await loadExtractedDocuments(
-        {
-          chunking: urlInput.chunking,
-          contentType:
-            urlInput.contentType ??
-            response.headers.get("content-type") ??
-            undefined,
-          data,
-          extractorRegistry:
-            urlInput.extractorRegistry ?? input.extractorRegistry,
-          format:
-            urlInput.format ??
-            inferFormatFromContentType(
-              urlInput.contentType ?? response.headers.get("content-type"),
-            ) ??
-            inferFormatFromUrl(url),
-          metadata: urlInput.metadata,
-          name: basename(new URL(url).pathname),
-          source: urlInput.source ?? source,
-          title: urlInput.title,
-        },
-        urlInput.extractors ?? input.extractors,
-        urlInput.extractorRegistry ?? input.extractorRegistry,
-      );
+    const { response, data, source } = await readDocument(url, reader);
+    const loaded = await loadExtractedDocuments(
+      {
+        chunking: urlInput.chunking,
+        contentType:
+          urlInput.contentType ??
+          response.headers.get("content-type") ??
+          undefined,
+        data,
+        extractorRegistry:
+          urlInput.extractorRegistry ?? input.extractorRegistry,
+        format:
+          urlInput.format ??
+          inferFormatFromContentType(
+            urlInput.contentType ?? response.headers.get("content-type"),
+          ) ??
+          inferFormatFromUrl(url),
+        metadata: urlInput.metadata,
+        name: source === url ? basename(new URL(url).pathname) : "document",
+        source:
+          urlInput.source?.trim() === url
+            ? source
+            : (urlInput.source ?? source),
+        title: urlInput.title,
+      },
+      urlInput.extractors ?? input.extractors,
+      urlInput.extractorRegistry ?? input.extractorRegistry,
+    );
 
-      return loaded.map((document) => ({
-        ...document,
-        metadata: mergeMetadata(
-          document.metadata,
-          { sourceUrl: source },
-          input.baseMetadata,
-        ),
-      }));
-    }),
-  );
+    return loaded.map((document) => ({
+      ...document,
+      metadata: mergeMetadata(
+        document.metadata,
+        { sourceUrl: source },
+        input.baseMetadata,
+      ),
+    }));
+  });
 
   return {
     defaultChunking: input.defaultChunking,

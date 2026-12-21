@@ -1,3 +1,4 @@
+import {createRedirectPolicy} from "@absolutejs/egress/transport";
 import robotsParser from "robots-parser";
 import { fetchPublicWebResource, validatePublicWebUrl, WebReadError } from "../web/transport";
 import type { WebFetchResult } from "../web/transport";
@@ -16,7 +17,9 @@ const asResponse = (result: WebFetchResult) => {
 export const createDiscoveryTransport = (
   resource: typeof fetchPublicWebResource = fetchPublicWebResource,
   respectRobots = false,
+  allowedRedirectOrigins:readonly string[]=[],
 ) => {
+  const redirect=createRedirectPolicy(allowedRedirectOrigins);
   const policies = new Map<string, Promise<ReturnType<typeof robotsParser>>>();
   const policy = (raw: string) => {
     const url = new URL("/robots.txt", validatePublicWebUrl(raw));
@@ -24,7 +27,7 @@ export const createDiscoveryTransport = (
     if (!pending) {
       pending = (async () => {
         const result = await resource(url.href, {
-          maxBytes: 512_000, headers: { "user-agent": agent },
+          allowedRedirectOrigins, maxBytes: 512_000, headers: { "user-agent": agent },
         });
         if (result.status === 429 || result.status >= 500 || result.status < 200 ||
           (result.status >= 300 && result.status < 400))
@@ -43,12 +46,15 @@ export const createDiscoveryTransport = (
     for (let hop = 0; hop <= 5; hop++) {
       // robots itself is implicitly allowed. Redirect targets still undergo public-address validation.
       if (respectRobots && url.pathname !== "/robots.txt" && !(await allowed(url.href)))
-        throw new WebReadError("robots_denied", `Robots policy disallows ${url.href}`);
+        throw new WebReadError("robots_denied", `Robots policy disallows this URL`);
       const result = await resource(url.href, {
         redirect: "manual", maxBytes: 5_000_000, headers: { "user-agent": agent },
       });
+      if(new URL(result.url).href!==url.href || result.redirects?.length)throw new WebReadError("blocked_url","Discovery requires manual redirects");
       if ([301, 302, 303, 307, 308].includes(result.status) && result.headers.location) {
-        url = validatePublicWebUrl(new URL(result.headers.location, url).href);
+        const next = validatePublicWebUrl(new URL(result.headers.location, url).href);
+        if (!redirect(url,next,"GET",result.status)) throw new WebReadError("blocked_url","Unapproved discovery redirect");
+        url = next;
         continue;
       }
       return asResponse(result);

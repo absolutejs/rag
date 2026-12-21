@@ -1762,6 +1762,7 @@ export type RAGDirectorySyncSourceOptions = {
 };
 
 export type RAGUrlSyncSourceOptions = {
+  documentURLLoader: import("../src/ingestion/documentLoader").RAGDocumentURLLoader;
   id: string;
   label: string;
   urls: RAGDocumentUrlInput[];
@@ -1784,6 +1785,7 @@ export type RAGFeedSyncInput = {
 
 export type RAGFeedSyncSourceOptions = {
   /** Trusted host transport override. Must preserve public-address, redirect and response-size protections. */
+  allowedRedirectOrigins?: readonly string[];
   fetchResource?: typeof fetchPublicWebResource;
   id: string;
   label: string;
@@ -1810,6 +1812,7 @@ export type RAGSitemapSyncInput = {
 
 export type RAGSitemapSyncSourceOptions = {
   /** Trusted host transport override. Must preserve public-address, redirect and response-size protections. */
+  allowedRedirectOrigins?: readonly string[];
   fetchResource?: typeof fetchPublicWebResource;
   id: string;
   label: string;
@@ -1836,6 +1839,7 @@ export type RAGSiteDiscoveryInput = {
 
 export type RAGSiteDiscoverySyncSourceOptions = {
   /** Trusted host transport override. Must preserve public-address, redirect and response-size protections. */
+  allowedRedirectOrigins?: readonly string[];
   fetchResource?: typeof fetchPublicWebResource;
   id: string;
   label: string;
@@ -1872,6 +1876,7 @@ export type RAGGitHubRepoSyncInput = {
 };
 
 export type RAGGitHubSyncSourceOptions = {
+  documentURLLoader: import("../src/ingestion/documentLoader").RAGDocumentURLLoader;
   id: string;
   label: string;
   repos: RAGGitHubRepoSyncInput[];
@@ -5387,6 +5392,7 @@ export type RAGHTMXConfig = {
 /* ─── Plugin config ─── */
 
 export type RAGChatPluginConfig = AIChatPluginConfig & {
+  documentURLLoader?: import("../src/ingestion/documentLoader").RAGDocumentURLLoader;
   path?: string;
   ragStore?: RAGVectorStore;
   collection?: RAGCollection;

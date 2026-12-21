@@ -1,3 +1,4 @@
+import { registerDocumentReader } from "../src/ingestion/documentLoader";
 import { expect, test } from "bun:test";
 import {
   loadRAGDocumentFromURL,
@@ -10,7 +11,7 @@ test("signed image URLs cannot fall through to paid embeddings of binary text", 
   await expect(
     loadRAGDocumentFromURL(
       { url: "https://files.test/opaque", contentType: "image/png" },
-      async () => new Response(png),
+      registerDocumentReader(async () => new Response(png)),
     ),
   ).rejects.toThrow("No document extractor matched");
 });
@@ -18,10 +19,10 @@ test("a binary signature with generic MIME cannot be forced through text fallbac
   await expect(
     loadRAGDocumentFromURL(
       { url: "https://files.test/opaque", format: "text" },
-      async () =>
+      registerDocumentReader(async () =>
         new Response(png, {
           headers: { "content-type": "application/octet-stream" },
-        }),
+        })),
     ),
   ).rejects.toThrow("No document extractor matched");
 });
@@ -36,17 +37,17 @@ test("registered OCR preserves image text instead of decoding the image bytes", 
       contentType: "image/png",
       extractors: [extractor],
     },
-    async () => new Response(png),
+    registerDocumentReader(async () => new Response(png)),
   );
   expect(result.text).toContain("ARTZA");
 });
 test("opaque URLs still ingest real Unicode plain text", async () => {
   const result = await loadRAGDocumentFromURL(
     { url: "https://files.test/opaque" },
-    async () =>
+    registerDocumentReader(async () =>
       new Response("שלום Artza 🌍", {
         headers: { "content-type": "application/octet-stream" },
-      }),
+      })),
   );
   expect(result.text).toBe("שלום Artza 🌍");
 });

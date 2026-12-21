@@ -1,3 +1,4 @@
+import { registerDocumentReader } from "../src/ingestion/documentLoader";
 import type { fetchPublicWebResource } from "../src/web/transport";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -967,6 +968,7 @@ describe("RAG sync helpers", () => {
         collection,
         sources: [
           createRAGUrlSyncSource({
+            documentURLLoader: registerDocumentReader(fetch),
             id: "remote-guide",
             label: "Remote guide",
             urls: [{ url: "https://example.com/guide.md" }],
@@ -1072,6 +1074,7 @@ describe("RAG sync helpers", () => {
         collection,
         sources: [
           createRAGGitHubSyncSource({
+            documentURLLoader: registerDocumentReader(fetch),
             apiBaseUrl: "https://api.github.test",
             id: "github-roadmap",
             includeExtensions: [".md"],

@@ -1,3 +1,4 @@
+import { registerDocumentReader } from "../src/ingestion/documentLoader";
 import { expect, test } from "bun:test";
 import {
   readRAGWebpage,
@@ -138,10 +139,10 @@ test("extensionless URL loaders respect HTML response MIME in single and batch l
     { preconnect: original.preconnect },
   ) as typeof fetch;
   try {
-    const doc = await loadRAGDocumentFromURL({ url });
+    const doc = await loadRAGDocumentFromURL({ url }, registerDocumentReader(fetch));
     expect(doc.format).toBe("html");
     expect(prepareRAGDocument(doc).normalizedText).not.toContain("<");
-    const batch = await loadRAGDocumentsFromURLs({ urls: [{ url }] });
+    const batch = await loadRAGDocumentsFromURLs({ urls: [{ url }] },registerDocumentReader(fetch));
     expect(batch.documents[0]?.format).toBe("html");
   } finally {
     globalThis.fetch = original;

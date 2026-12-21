@@ -61,7 +61,7 @@ describe("public discovery transport", () => {
       if (url === "https://example.com/start") return result(url, "", 302, { location: "https://other.example/private" });
       if (url === "https://other.example/robots.txt") return result(url, "User-agent: *\nDisallow: /");
       throw new Error("Forbidden page was requested");
-    }, true);
+    }, true, ["https://other.example"]);
     await expect(client.get("https://example.com/start")).rejects.toMatchObject({ code: "robots_denied" });
     expect(calls).toHaveLength(3);
   });

@@ -1,3 +1,4 @@
+export { createRAGDocumentURLLoader, type RAGDocumentURLLoader, type RAGDocumentURLLoaderOptions } from "./ingestion/documentLoader";
 export {
   createPagedPDFExtractor as createRAGPagedPDFExtractor,
   inspectBoundedPDF,

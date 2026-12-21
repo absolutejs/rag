@@ -205,6 +205,45 @@ access controls or durable source IDs: reauthorize and validate restored quotes
 against the originals before saving a result. This is opt-in; it does not change
 the original-text tools, stored originals or their existing result format.
 
+### Migration to 0.30
+
+Construct the document loader once from trusted server configuration. Authorize
+each requested object separately. Only include origins whose paths are safe for
+the caller to read. The loader permits exact HTTPS origins, pins public DNS
+answers, rejects redirects and defaults to 10 MiB per response and 30 seconds.
+Batch imports fetch up to four documents at once. Limit total batch sizes at
+the host as the returned documents still consume memory.
+
+```ts
+import { createRAGDocumentURLLoader, loadRAGDocumentFromURL } from '@absolutejs/rag';
+
+const documentURLLoader = createRAGDocumentURLLoader({
+  allowedOrigins: ['https://files.example.com'],
+});
+const doc = await loadRAGDocumentFromURL(
+  { url: 'https://files.example.com/guide.pdf' },
+  documentURLLoader,
+);
+```
+
+Pass the loader as the second argument to `loadRAGDocumentsFromURLs` and
+`buildRAGUpsertInputFromURLs` too. Set `documentURLLoader` in `ragChat`,
+`createRAGCollection`, URL sync and GitHub sync to enable URL imports.
+For GitHub downloads include the exact raw file origin, typically
+`https://raw.githubusercontent.com`. Keep GitHub API configuration server-side.
+The contents API no longer follows redirects.
+
+Read private objects with the authorized storage SDK and supply the bytes
+through `loadRAGDocumentUpload` or `loadRAGDocumentsFromUploads`. Keep secrets
+out of paths, source IDs, titles and custom metadata. Query-bearing URLs now
+derive opaque source identifiers. Rotating the query changes that identifier.
+Review existing sync identities before resyncing and use stable object IDs with
+private uploads.
+
+Public feeds, sitemaps and site discovery use Search with robots checks.
+Cross-origin redirects need a server-configured `allowedRedirectOrigins` list
+of exact HTTPS destinations. Review the same setting for public web readers.
+
 ### Public websites and JavaScript rendering
 
 `loadRAGDocumentFromURL` loads a document; use `prepareRAGDocument(doc).normalizedText`

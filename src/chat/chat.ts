@@ -2063,6 +2063,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
     config.collection ??
     (ragStore
       ? createRAGCollection({
+          documentURLLoader: config.documentURLLoader,
           defaultModel: config.embeddingModel,
           defaultTopK: topK,
           embedding: config.embedding,
@@ -8365,6 +8366,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
       if (isRAGDocumentUrlArray(urlsValue)) {
         const job = createIngestJob("urls", urlsValue.length);
         try {
+          if (!config.documentURLLoader) throw new Error("URL imports are disabled");
           const prepared = await buildRAGUpsertInputFromURLs({
             baseMetadata: getObjectProperty(body, "baseMetadata") ?? undefined,
             defaultChunking: normalizeChunkingOptions(
@@ -8372,7 +8374,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
             ),
             extractors,
             urls: urlsValue,
-          });
+          }, config.documentURLLoader);
           await storeChunks(ragStore, prepared);
           completeIngestJob(job, {
             chunkCount: prepared.chunks.length,
@@ -9387,6 +9389,7 @@ export const ragChat = (config: RAGChatPluginConfig) => {
       config.collection ??
       (ragStore
         ? createRAGCollection({
+            documentURLLoader: config.documentURLLoader,
             defaultModel: config.embeddingModel,
             defaultTopK: topK,
             embedding: config.embedding,

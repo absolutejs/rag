@@ -1,3 +1,5 @@
+import {mapDocumentURLs,requireDocumentReader,documentSource} from "../ingestion/documentLoader";
+import {readURLDocument} from "../ingestion/loaders";
 import { createDiscoveryTransport, type DiscoveryFetch } from "./discoveryTransport";
 import { S3Client } from "bun";
 import { createHash } from "node:crypto";
@@ -1918,7 +1920,7 @@ const discoverLinkedPagesFromHTML = async (input: {
 };
 
 const loadDiscoveredURLDocuments = async (input: {
-  fetchURL?: DiscoveryFetch;
+  fetchURL: DiscoveryFetch;
   sourceId: string;
   collection: RAGCollection;
   deleteDocument?: (id: string) => Promise<boolean> | boolean;
@@ -1944,10 +1946,10 @@ const loadDiscoveredURLDocuments = async (input: {
     return true;
   });
 
-  const loadedDocuments = await Promise.all(
-    dedupedEntries.map(async (entry) => {
+  const loadedDocuments = await mapDocumentURLs(
+    dedupedEntries, async (entry) => {
       try {
-        const document = await loadRAGDocumentFromURL({
+        const document = await readURLDocument({
           chunking: input.defaultChunking,
           extractorRegistry: input.extractorRegistry,
           extractors: input.extractors,
@@ -1962,7 +1964,7 @@ const loadDiscoveredURLDocuments = async (input: {
             metadata: mergeMetadata(
               document.metadata,
               {
-                sourceUrl: entry.url,
+                sourceUrl: documentSource(entry.url),
               },
               input.baseMetadata,
             ),
@@ -1977,12 +1979,12 @@ const loadDiscoveredURLDocuments = async (input: {
           buildSyncExtractionFailure({
             error: message,
             itemKind: "url",
-            itemLabel: entry.url,
+            itemLabel: documentSource(entry.url),
           }),
         );
         return [];
       }
-    }),
+    },
   );
   const managedDocuments = loadedDocuments
     .flat()
@@ -2235,6 +2237,7 @@ const loadDiscoveredGitHubRepositoryFiles = async (input: {
       repo: input.repo,
     });
     const response = await fetch(requestURL, {
+      redirect:"manual",
       headers: input.requestHeaders,
     });
     if (!response.ok) {
@@ -2347,6 +2350,7 @@ export const createRAGGitHubSyncSource = (
       ? `${options.repos[0]?.owner ?? "unknown"}/${options.repos[0]?.repo ?? "repo"}`
       : `${options.repos.length} repos`,
   sync: async ({ collection, deleteDocument, listDocuments }) => {
+    const fetchURL = requireDocumentReader(options.documentURLLoader);
     const requestHeaders = buildGitHubHeaders(options.token);
     const extensionFilter = buildGitHubExtensionSet(options.includeExtensions);
     const apiBaseURL =
@@ -2380,6 +2384,7 @@ export const createRAGGitHubSyncSource = (
       )
     ).flat();
     const result = await loadDiscoveredURLDocuments({
+      fetchURL,
       baseMetadata: options.baseMetadata,
       chunkingRegistry: options.chunkingRegistry,
       collection,
@@ -2428,7 +2433,7 @@ export const createRAGFeedSyncSource = (
       ? options.feeds[0]?.url
       : `${options.feeds.length} feeds`,
   sync: async ({ collection, deleteDocument, listDocuments }) => {
-    const transport = createDiscoveryTransport(options.fetchResource, false);
+    const transport = createDiscoveryTransport(options.fetchResource, true, options.allowedRedirectOrigins);
     const fetchURL = transport.get;
     const feedMap = new Map<string, RAGFeedSyncInput>();
     const discoveredFeeds = options.autoDiscoverFromHTML
@@ -2523,7 +2528,7 @@ export const createRAGSitemapSyncSource = (
       ? options.sitemaps[0]?.url
       : `${options.sitemaps.length} sitemaps`,
   sync: async ({ collection, deleteDocument, listDocuments }) => {
-    const transport = createDiscoveryTransport(options.fetchResource, false);
+    const transport = createDiscoveryTransport(options.fetchResource, true, options.allowedRedirectOrigins);
     const fetchURL = transport.get;
     const seedSitemaps = options.autoDiscoverFromRobots
       ? (
@@ -2631,7 +2636,7 @@ export const createRAGSiteDiscoverySyncSource = (
       ? options.sites[0]?.url
       : `${options.sites.length} sites`,
   sync: async ({ collection, deleteDocument, listDocuments }) => {
-    const transport = createDiscoveryTransport(options.fetchResource, true);
+    const transport = createDiscoveryTransport(options.fetchResource, true, options.allowedRedirectOrigins);
     const fetchURL = transport.get;
     const discoveredURLMap = new Map<
       string,
@@ -2835,26 +2840,27 @@ export const createRAGUrlSyncSource = (
   retryDelayMs: options.retryDelayMs,
   target:
     options.urls.length === 1
-      ? options.urls[0]?.url
+      ? documentSource(options.urls[0]!.url)
       : `${options.urls.length} urls`,
   sync: async ({ collection, deleteDocument, listDocuments }) => {
     const extractionFailures: RAGSyncExtractionFailure[] = [];
-    const loadedDocuments = await Promise.all(
-      options.urls.map(async (urlInput) => {
+    requireDocumentReader(options.documentURLLoader);
+    const loadedDocuments = await mapDocumentURLs(
+      options.urls, async (urlInput) => {
         try {
           const document = await loadRAGDocumentFromURL({
             ...urlInput,
             extractorRegistry:
               urlInput.extractorRegistry ?? options.extractorRegistry,
             extractors: urlInput.extractors ?? options.extractors,
-          });
+          }, options.documentURLLoader);
 
           return [
             {
               ...document,
               metadata: mergeMetadata(
                 document.metadata,
-                { sourceUrl: urlInput.url },
+                { sourceUrl: documentSource(urlInput.url) },
                 options.baseMetadata,
               ),
             },
@@ -2868,12 +2874,12 @@ export const createRAGUrlSyncSource = (
             buildSyncExtractionFailure({
               error: message,
               itemKind: "url",
-              itemLabel: urlInput.url,
+              itemLabel: documentSource(urlInput.url),
             }),
           );
           return [];
         }
-      }),
+      },
     );
     const managedDocuments = loadedDocuments
       .flat()

@@ -1,3 +1,4 @@
+import { registerDocumentReader } from "../src/ingestion/documentLoader";
 import { createHash } from "node:crypto";
 import { makePDFFixture } from "./pdfFixture";
 import {
@@ -1489,7 +1490,7 @@ describe("RAG ingestion helpers", () => {
         format: "markdown",
         metadata: { source: "external" },
         url,
-      });
+      }, registerDocumentReader(fetch));
 
       expect(loaded.source).toBe(url);
       expect(loaded.format).toBe("markdown");
@@ -9827,7 +9828,7 @@ describe("RAG ingestion helpers", () => {
             url: "https://example.com/guide.txt",
           },
         ],
-      });
+      }, registerDocumentReader(fetch));
 
       expect(upsert.chunks).toHaveLength(1);
       expect(upsert.chunks[0]?.source).toMatch("https://example.com/guide.txt");

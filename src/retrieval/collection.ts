@@ -2715,6 +2715,7 @@ export const createRAGCollection = (
       });
     }
     if (input.url) {
+      if (!options.documentURLLoader) throw new Error("URL imports are disabled");
       return buildRAGUpsertInputFromURLs({
         chunkingRegistry: input.chunkingRegistry,
         extractorRegistry: input.extractorRegistry,
@@ -2730,7 +2731,7 @@ export const createRAGCollection = (
             source: input.url.source ?? sourceId,
           },
         ],
-      });
+      },options.documentURLLoader);
     }
 
     throw new Error(

@@ -15,6 +15,7 @@ import type {
 } from "./engine";
 
 export type CreateRAGCollectionOptions = {
+  documentURLLoader?: import("../src/ingestion/documentLoader").RAGDocumentURLLoader;
   store: RAGVectorStore;
   embedding?: RAGEmbeddingProviderLike;
   defaultTopK?: number;

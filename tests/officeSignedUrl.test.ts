@@ -1,3 +1,4 @@
+import { registerDocumentReader } from "../src/ingestion/documentLoader";
 import { expect, test } from "bun:test";
 import {
   loadRAGDocumentFromURL,
@@ -25,7 +26,7 @@ for (const [extension, contentType] of formats) {
         url: "https://files.invalid/f/opaque-key?signature=private",
         contentType: contentType.toUpperCase() + "; charset=binary",
       },
-      async () => new Response(data),
+      registerDocumentReader(async () => new Response(data)),
     );
     expect(doc.text.length).toBeGreaterThan(50);
     expect(doc.metadata?.extractor).toBe("absolute_office_document");
@@ -51,7 +52,7 @@ test("truncated streaming Office ZIP fails explicitly rather than returning part
   await expect(
     loadRAGDocumentFromURL(
       { url: "https://files.invalid/key", contentType: formats[2][1] },
-      async () => new Response(data.slice(0, -22)),
+      registerDocumentReader(async () => new Response(data.slice(0, -22))),
     ),
   ).rejects.toThrow("central directory");
 });
@@ -59,7 +60,7 @@ test("actual malformed XML still fails validation", async () => {
   await expect(
     loadRAGDocumentFromURL(
       { url: "https://files.invalid/key", contentType: "application/xml" },
-      async () => new Response("<root><f></ri></root>"),
+      registerDocumentReader(async () => new Response("<root><f></ri></root>")),
     ),
   ).rejects.toThrow("malformed XML");
 });
@@ -70,7 +71,7 @@ test("PowerPoint text runs exclude similarly named layout tags and preserve nume
   ).arrayBuffer();
   const doc = await loadRAGDocumentFromURL(
     { url: "https://files.invalid/key", contentType: formats[2][1] },
-    async () => new Response(data),
+    registerDocumentReader(async () => new Response(data)),
   );
   expect(doc.text).toBe(
     "Slide 1 heading\nBody 1 retained\n\nSlide 2 heading\nBody 2 retained\n\nSlide 10 heading\nBody 10 retained",

@@ -28,7 +28,7 @@ const serverBuild = await Bun.build({
     "@absolutejs/documents/helpers",
     "@absolutejs/email/mailbox",
     "playwright-core",
-    "@absolutejs/egress/transport",
+    "@absolutejs/egress",
     "elysia",
     "@absolutejs/ai",
     "@absolutejs/ai/client",
