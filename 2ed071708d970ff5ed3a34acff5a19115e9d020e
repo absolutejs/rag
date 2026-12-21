@@ -1,0 +1,16 @@
+{
+  "bun": "1.4.2",
+  "command": [
+    "bash",
+    "-ec",
+    "db=$(docker run -d --rm --memory 384m --cpus 1 -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=research-ci pgvector/pgvector:pg17)\ntrap 'docker stop -t 2 \"$db\" >/dev/null' EXIT\nfor i in {1..25}; do if docker exec \"$db\" pg_isready -U postgres >/dev/null;then break;fi;sleep 1;done\nexport RESEARCH_TEST_DATABASE_URL=\"postgres://postgres:research-ci@$(docker port \"$db\" 5432/tcp)/postgres\"\nexport WEB_INDEX_TEST_DATABASE_URL=\"$RESEARCH_TEST_DATABASE_URL\"\nexport RESEARCH_TEST_CHROMIUM=/usr/bin/google-chrome\nexport RAG_POSTGRES_TEST_URL=\"$RESEARCH_TEST_DATABASE_URL\"\nbun test\n\nsha256sum .git/local-receipts/2ed071708d970ff5ed3a34acff5a19115e9d020e/*.tgz"
+  ],
+  "contractVersion": 1,
+  "createdAt": "2026-12-21T22:56:21.421Z",
+  "sourceTree": "4a0f3160085bb7fdba181606c83ae25484cece7a",
+  "attestation": {
+    "algorithm": "ed25519",
+    "keyId": "1ec58b74a9729498f3cb7222e5240a4f7776a95613c20a66777bda978c451340",
+    "signature": "e43d2NAeQ81lXM+iBENEUqypr0llPKbJ5LaVRSjlQVc/4Lj86EAQVegmD/ZuL7fpZcAmdH7ItWJTc/SCW1yICg=="
+  }
+}
