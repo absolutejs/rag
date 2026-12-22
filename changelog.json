@@ -5,6 +5,26 @@
 		{
 			"changes": [
 				{
+					"kind": "breaking",
+					"migration": {
+						"instruction": "Use HTTPS and exact vendor index and relevance_score rows. Chunk long inputs, handle timeouts and stop parsing provider errors. See the README for limits.",
+						"manual": true
+					},
+					"summary": "Bound vendor reranking, require complete scored rankings and sanitize HTTP failures.",
+					"symbols": [
+						"createVoyageRAGReranker",
+						"createCohereRAGReranker",
+						"createJinaRAGReranker",
+						"CrossEncoderRerankerConfig"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.34.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Bind gateway embedding admission to the exact dispatched adapter while preserving existing provider inputs."
 				}

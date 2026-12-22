@@ -51,7 +51,6 @@ describe("vendor cross-encoder rerankers", () => {
           results: [
             { index: 2, relevance_score: 0.95 },
             { index: 0, relevance_score: 0.4 },
-            { index: 1, relevance_score: 0.1 },
           ],
         },
         captured,
@@ -147,7 +146,7 @@ describe("vendor cross-encoder rerankers", () => {
     expect(out.map((r) => r.chunkId)).toEqual(["a"]);
   });
 
-  it("returns empty for no candidates and includes provider detail on HTTP error", async () => {
+  it("returns empty for no candidates and sanitizes provider detail on HTTP error", async () => {
     const empty = createCohereRAGReranker({
       apiKey: "key",
       fetch: createFetch({ results: [] }, []),
@@ -156,10 +155,14 @@ describe("vendor cross-encoder rerankers", () => {
 
     const failing = createCohereRAGReranker({
       apiKey: "key",
-      fetch: createFetch({ message: "monthly rerank quota exceeded" }, [], false),
+      fetch: createFetch(
+        { message: "monthly rerank quota exceeded" },
+        [],
+        false,
+      ),
     });
     await expect(failing.rerank(input([candidate("a", "x")]))).rejects.toThrow(
-      /monthly rerank quota exceeded/i,
+      /^cohere rerank failed: HTTP 500$/,
     );
   });
 
@@ -167,5 +170,98 @@ describe("vendor cross-encoder rerankers", () => {
     const reranker = createVoyageRAGReranker({ apiKey: "key" });
     expect(reranker.providerName).toBe("voyage");
     expect(reranker.defaultModel).toBe("rerank-2");
+  });
+});
+for (const factory of [
+  createCohereRAGReranker,
+  createVoyageRAGReranker,
+  createJinaRAGReranker,
+]) {
+  it("rejects incomplete, ambiguous or invalid rankings", async () => {
+    const key = factory === createVoyageRAGReranker ? "data" : "results";
+    const req = input([candidate("a", "one"), candidate("b", "two")]);
+    const first = { index: 0, relevance_score: 0.4 };
+    for (const rows of [
+      [],
+      [first],
+      [first, first],
+      [first, { index: 1 }],
+      [first, { index: 1.5, relevance_score: 1 }],
+      [first, { index: 2, relevance_score: 1 }],
+      [first, { index: 1, relevance_score: null }],
+    ]) {
+      const adapter = factory({
+        apiKey: "k",
+        fetch: createFetch({ [key]: rows }, []),
+      });
+      await expect(adapter.rerank(req)).rejects.toThrow(/rerank failed$/);
+    }
+  });
+  it("bounds input, cancels oversized streams and sanitizes transport failures", async () => {
+    let calls = 0,
+      cancelled = false;
+    const adapter = factory({
+      apiKey: "secret",
+      fetch: async () => {
+        calls++;
+        return new Response(
+          new ReadableStream({
+            start(c) {
+              c.enqueue(new Uint8Array(1048577));
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+        );
+      },
+    });
+    await expect(
+      adapter.rerank(input([candidate("a", "x".repeat(128001))])),
+    ).rejects.toThrow();
+    expect(calls).toBe(0);
+    const req = input([candidate("a", "one")]);
+    await expect(adapter.rerank(req)).rejects.toThrow(/rerank failed$/);
+    expect(cancelled).toBe(true);
+    const fail = factory({
+      apiKey: "secret",
+      fetch: async () => {
+        throw Error("secret");
+      },
+    });
+    await expect(fail.rerank(req)).rejects.toThrow(
+      /^(cohere|voyage|jina) rerank failed$/,
+    );
+    expect(() =>
+      factory({ apiKey: "secret", baseUrl: "http://example.com" }),
+    ).toThrow();
+  });
+}
+it("aborts stalled bodies before returning and disables Voyage truncation", async () => {
+  let cancelled = false;
+  const adapter = createVoyageRAGReranker({
+    apiKey: "k",
+    timeoutMs: 20,
+    fetch: async () =>
+      new Response(
+        new ReadableStream({
+          cancel() {
+            cancelled = true;
+          },
+        }),
+      ),
+  });
+  await expect(
+    adapter.rerank(input([candidate("a", "one")])),
+  ).rejects.toThrow();
+  expect(cancelled).toBe(true);
+  const requests: CapturedRequest[] = [];
+  await createVoyageRAGReranker({
+    apiKey: "k",
+    fetch: createFetch({ data: [{ index: 0, relevance_score: 1 }] }, requests),
+  }).rerank(input([candidate("a", "one")]));
+  expect(requests[0]?.body).toMatchObject({
+    truncation: false,
+    return_documents: false,
   });
 });

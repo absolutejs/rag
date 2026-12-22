@@ -6,50 +6,44 @@ import type {
 } from "../../types/engine";
 import type { CrossEncoderRerankerConfig } from "../../types/providers";
 
-/** A vendor rerank API response row: an index into the submitted documents + a score. */
-type VendorRerankRow = {
-  index: number;
-  relevance_score?: number;
-  relevanceScore?: number;
-  score?: number;
-};
+import { prepareRanking } from "../rerank";
 
-type VendorRerankResponse = {
-  results?: VendorRerankRow[];
-  data?: VendorRerankRow[];
-};
-
-const rowScore = (row: VendorRerankRow): number =>
-  row.relevance_score ?? row.relevanceScore ?? row.score ?? 0;
-
-const applyRanking = (
-  candidates: RAGQueryResult[],
-  rows: VendorRerankRow[],
-  topK: number,
-): RAGQueryResult[] => {
-  const ranked: RAGQueryResult[] = [];
-  for (const row of rows) {
-    const candidate = candidates[row.index];
-    if (!candidate) continue;
-    ranked.push({ ...candidate, score: rowScore(row) });
+async function readRanking(response: Response, signal: AbortSignal) {
+  const limit = 1024 * 1024;
+  if (!response.body) throw Error();
+  const reader = response.body.getReader();
+  const cancel = () => {
+    void reader.cancel().catch(() => {});
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    if (
+      signal.aborted ||
+      response.status !== 200 ||
+      response.redirected ||
+      Number(response.headers.get("content-length")) > limit
+    )
+      throw Error();
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    let bytes = 0,
+      body = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > limit) throw Error();
+      body += decoder.decode(value, { stream: true });
+    }
+    if (signal.aborted) throw Error();
+    return JSON.parse(body + decoder.decode()) as Record<string, unknown>;
+  } catch {
+    cancel();
+    throw Error();
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    reader.releaseLock();
   }
-  ranked.sort((left, right) => right.score - left.score);
-  return ranked.slice(0, topK);
-};
-
-const limitCandidates = (input: RAGRerankerInput): RAGQueryResult[] => {
-  const cap = input.candidateTopK ?? input.results.length;
-  return input.results.slice(0, Math.max(0, cap));
-};
-
-const readHttpErrorDetail = async (response: Response): Promise<string> => {
-  const text = await response
-    .clone()
-    .text()
-    .catch(() => "");
-  return text.trim();
-};
-
+}
 type HttpCrossEncoderRerankerOptions = {
   config: CrossEncoderRerankerConfig;
   providerName: string;
@@ -69,40 +63,89 @@ const createHttpCrossEncoderReranker = (
   const fetchImpl = options.config.fetch ?? fetch;
   const defaultModel = options.config.defaultModel ?? options.fallbackModel;
 
+  const target = new URL(options.endpoint);
+  if (
+    target.protocol !== "https:" ||
+    target.username ||
+    target.password ||
+    target.search ||
+    target.hash
+  )
+    throw Error("Reranking requires a trusted HTTPS endpoint");
+  const headers = new Headers(options.config.headers);
+  headers.set("authorization", "Bearer " + options.config.apiKey);
+  headers.set("content-type", "application/json");
+  const timeout = options.config.timeoutMs ?? 30000;
+  if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 60000)
+    throw Error("Invalid rerank timeout");
   return createRAGReranker({
     defaultModel,
     providerName: options.providerName,
     rerank: async (input: RAGRerankerInput): Promise<RAGQueryResult[]> => {
-      const candidates = limitCandidates(input);
-      if (candidates.length === 0) return [];
-      const model = input.model ?? defaultModel;
-      const documents = candidates.map((candidate) => candidate.chunkText);
-      const topN = Math.min(input.topK, candidates.length);
-      const response = await fetchImpl(options.endpoint, {
-        body: JSON.stringify(
-          options.buildBody({ documents, model, query: input.query, topN }),
-        ),
-        headers: {
-          Authorization: `Bearer ${options.config.apiKey}`,
-          "Content-Type": "application/json",
-          ...options.config.headers,
-        },
-        method: "POST",
-        redirect: "error",
+      const {
+        query,
+        model = defaultModel,
+        documents,
+        topN,
+        rank,
+      } = prepareRanking(input);
+      if (!topN) return [];
+      if (typeof model !== "string" || !model.trim() || model.length > 256)
+        throw Error("Invalid rerank model");
+      const body = JSON.stringify(
+        options.buildBody({ documents, model, query, topN }),
+      );
+      if (Buffer.byteLength(body) > 4194304)
+        throw Error("Rerank body too large");
+      const controller = new AbortController();
+      const { signal } = controller;
+      let status = 0;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(Error());
+        }, timeout);
       });
-      if (!response.ok) {
-        const detail = await readHttpErrorDetail(response);
-        throw new Error(
-          `${options.providerName} rerank failed: HTTP ${response.status}${detail ? `: ${detail}` : ""}`,
+      try {
+        return await Promise.race([
+          deadline,
+          (async () => {
+            const response = await fetchImpl(target.href, {
+              body,
+              headers: new Headers(headers),
+              method: "POST",
+              redirect: "error",
+              signal,
+            });
+            if (
+              Number.isInteger(response.status) &&
+              response.status >= 400 &&
+              response.status <= 599
+            )
+              status = response.status;
+            const payload = await readRanking(response, signal);
+            if (
+              (payload.model !== undefined && payload.model !== model) ||
+              payload.error != null
+            )
+              throw Error();
+            return rank(
+              options.providerName === "voyage"
+                ? payload.data
+                : payload.results,
+            );
+          })(),
+        ]);
+      } catch {
+        throw Error(
+          options.providerName +
+            " rerank failed" +
+            (status ? ": HTTP " + status : ""),
         );
+      } finally {
+        clearTimeout(timer);
       }
-      const payload = (await response.json()) as VendorRerankResponse;
-      const rows = payload.results ?? payload.data ?? [];
-      const ranked = applyRanking(candidates, rows, input.topK);
-      if (input.scoreThreshold !== undefined) {
-        return ranked.filter((result) => result.score >= input.scoreThreshold!);
-      }
-      return ranked;
     },
   });
 };
@@ -132,6 +175,8 @@ export const createVoyageRAGReranker = (
       model,
       query,
       top_k: topN,
+      truncation: false,
+      return_documents: false,
     }),
     config,
     endpoint: `${config.baseUrl ?? "https://api.voyageai.com"}/v1/rerank`,

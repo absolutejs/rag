@@ -39,6 +39,8 @@ export type OllamaEmbeddingsConfig = {
 // --- Reranker providers ---
 
 export type CrossEncoderRerankerConfig = {
+  /** Total request and response timeout in milliseconds. Defaults to 30000. */
+  timeoutMs?: number;
   apiKey: string;
   defaultModel?: string;
   baseUrl?: string;
@@ -104,4 +106,8 @@ export type AnthropicOCRConfig = {
   prompt?: string;
 };
 
-export type {GmailEmailSyncConfig,GraphEmailSyncConfig,IMAPEmailSyncConfig} from "@absolutejs/email/mailbox";
+export type {
+  GmailEmailSyncConfig,
+  GraphEmailSyncConfig,
+  IMAPEmailSyncConfig,
+} from "@absolutejs/email/mailbox";

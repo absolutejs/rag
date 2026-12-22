@@ -391,3 +391,11 @@ Register createRAGSourceSchedule({name, pattern, sourceId, enqueue}) with Sync. 
 ## Migrating to 0.33
 
 Install [Billing 0.27](https://github.com/absolutejs/billing/blob/main/docs/spend.md) and use AI 0.13 for generation. Wrap indexing, queries and stream consumption in the same authorized run. Embedding, reranking, OCR and transcription each require admission, including custom provider factories. Use an explicit trusted local policy for offline providers. Bind the exact provider, model, destination and request at the enforcing gateway. Treat arbitrary chargeable callbacks outside these factories as paid tools and wrap them with `paidTool`. Configure a fresh authorization after reviewed recovery.
+
+## Migrating rerankers to 0.34
+
+Use trusted HTTPS base URLs without credentials, query strings or fragments. Replace mock and proxy responses with the vendor shape. Voyage returns data, Cohere and Jina return results. Return exactly the requested number of distinct, in-range integer indices with finite numeric relevance_score fields. Remove reliance on score aliases, partial results or HTTP response text. Failures retain the vendor name and HTTP error status when available. Keep detailed diagnostics with the provider.
+
+Submit a nonblank query and nonblank chunk text, each up to 128,000 UTF-8 bytes. Supply a nonblank chunkId up to 4,096 bytes. Use positive integer topK and candidateTopK, at most 1,000 selected candidates and a 4 MiB request budget. Responses are limited to 1 MiB. The total timeout defaults to 30 seconds. Set timeoutMs from 1 to 60,000. Voyage truncation is disabled, so chunk oversized documents before ranking.
+
+Direct adapters still require an independent Billing policy for paid work. For managed Voyage rerank-2 use the provider returned by AI Gateway's createRerankGateway. Keep that provider inside its authorized run. Cohere and Jina have no managed paid route. The pure prepareRanking helper is exported from @absolutejs/rag/rerank for bounded input snapshots and strict response mapping.
