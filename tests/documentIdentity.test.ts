@@ -35,7 +35,7 @@ test("real paged PDF extraction gives every page its own IDs even when sources a
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   pdf.addPage().drawText("First page evidence", { font });
   pdf.addPage().drawText("Second page evidence", { font });
-  const extractor = createRAGPagedPDFExtractor({ provider: { name: "must-not-ocr", extractText: async () => { throw Error("Native pages must not require OCR"); } } });
+  const extractor = createRAGPagedPDFExtractor({ trust:"local", provider: { name: "must-not-ocr", extractText: async () => { throw Error("Native pages must not require OCR"); } } });
   const input = await buildRAGUpsertInputFromUploads({
     extractors: [extractor],
     uploads: [{ content: Buffer.from(await pdf.save()).toString("base64"), encoding: "base64", contentType: "application/pdf", name: "briefing.pdf", source: "artifact:same:revision:1:asset:pdf", title: "Same briefing" }],

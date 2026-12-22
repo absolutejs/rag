@@ -21,7 +21,7 @@ const mixedPDF = async () => {
 test("reads scanned content in mixed PDFs one page at a time and retains page evidence", async () => {
   const bytes = await mixedPDF();
   const calls: number[] = [];
-  const extractor = createRAGPagedPDFExtractor({
+  const extractor = createRAGPagedPDFExtractor({ trust:"local",
     provider: {
       name: "fixture-ocr",
       extractText: async (input) => {
@@ -54,7 +54,7 @@ test("reads scanned content in mixed PDFs one page at a time and retains page ev
 });
 
 test("fails the whole extraction if a scanned page cannot be read", async () => {
-  const extractor = createRAGPagedPDFExtractor({
+  const extractor = createRAGPagedPDFExtractor({ trust:"local",
     provider: {
       name: "broken",
       extractText: () => {
@@ -70,7 +70,7 @@ test("fails the whole extraction if a scanned page cannot be read", async () => 
 test("honors cancellation between pages before making another OCR call", async () => {
   const abort = new AbortController();
   let calls = 0;
-  const extractor = createRAGPagedPDFExtractor({
+  const extractor = createRAGPagedPDFExtractor({ trust:"local",
     signal: abort.signal,
     onProgress: () => abort.abort(),
     provider: {
@@ -88,7 +88,7 @@ test("honors cancellation between pages before making another OCR call", async (
 test("blank PDFs are not reported as successfully ingested", async () => {
   const pdf = await PDFDocument.create();
   pdf.addPage();
-  const extractor = createRAGPagedPDFExtractor({
+  const extractor = createRAGPagedPDFExtractor({ trust:"local",
     provider: { name: "unused", extractText: () => ({ text: "unused" }) },
   });
   await expect(extractor.extract({ data: await pdf.save() })).rejects.toThrow(
@@ -106,7 +106,7 @@ test("retains completed and native evidence on failure and resumes without repea
   let stored: unknown;
   let fail = true;
   const calls: number[] = [];
-  const extractor = createRAGPagedPDFExtractor({
+  const extractor = createRAGPagedPDFExtractor({ trust:"local",
     checkpoints: {
       load: async () => stored,
       save: async (checkpoint) => {
@@ -139,7 +139,7 @@ test("retains completed and native evidence on failure and resumes without repea
 });
 
 test("rejects checkpoints from other bytes or providers before trusting cached text", async () => {
-  const extractor = createRAGPagedPDFExtractor({
+  const extractor = createRAGPagedPDFExtractor({ trust:"local",
     checkpoints: {
       load: async () => ({
         version: 1,
@@ -164,7 +164,7 @@ test("rejects checkpoints from other bytes or providers before trusting cached t
 test("cancellation just after OCR completion retains the paid result before stopping", async () => {
   const abort = new AbortController();
   let stored: unknown;
-  const extractor = createRAGPagedPDFExtractor({
+  const extractor = createRAGPagedPDFExtractor({ trust:"local",
     signal: abort.signal,
     checkpoints: {
       load: async () => stored,

@@ -27,7 +27,7 @@ test("a binary signature with generic MIME cannot be forced through text fallbac
   ).rejects.toThrow("No document extractor matched");
 });
 test("registered OCR preserves image text instead of decoding the image bytes", async () => {
-  const extractor = createRAGImageOCRExtractor({
+  const extractor = createRAGImageOCRExtractor({ trust:"local",
     name: "test",
     extractText: async () => ({ text: "ARTZA" }),
   });

@@ -82,8 +82,10 @@ describe("extractor providers", () => {
 
         return new Response(
           JSON.stringify({
+            status: "completed",
             output: [
               {
+                status: "completed",
                 content: [
                   {
                     text: "receipt line 1",
@@ -114,14 +116,18 @@ describe("extractor providers", () => {
   it("supports OpenAI-compatible OCR base URLs", async () => {
     const calls: string[] = [];
     const provider = openaiCompatibleOCR({
+      defaultModel: "gpt-4.1-mini",
       apiKey: "ocr-key",
       baseUrl: "https://api.example.com/openai",
       fetch: async (input) => {
         calls.push(String(input));
 
-        return new Response(JSON.stringify({ output_text: "compat ocr" }), {
-          status: 200,
-        });
+        return new Response(
+          JSON.stringify({ status: "completed", output_text: "compat ocr" }),
+          {
+            status: 200,
+          },
+        );
       },
     });
 
@@ -139,7 +145,7 @@ describe("extractor providers", () => {
     const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
     const provider = geminiOCR({
       apiKey: "gem-key",
-      defaultModel: "gemini-2.5-flash",
+      defaultModel: "gemini-3.8-flash",
       fetch: async (input, init) => {
         calls.push({ init, input });
 
@@ -147,6 +153,7 @@ describe("extractor providers", () => {
           JSON.stringify({
             candidates: [
               {
+                finishReason: "STOP",
                 content: {
                   parts: [{ text: "gemini ocr text" }],
                 },
@@ -166,7 +173,7 @@ describe("extractor providers", () => {
 
     expect(result.text).toBe("gemini ocr text");
     expect(String(calls[0]?.input)).toBe(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=gem-key",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
     );
     expect(JSON.parse(String(calls[0]?.init?.body))).toMatchObject({
       contents: [
@@ -195,9 +202,16 @@ describe("extractor providers", () => {
       fetch: async (input, init) => {
         calls.push({ init, input });
 
-        return new Response(JSON.stringify({ response: "local ocr text" }), {
-          status: 200,
-        });
+        return new Response(
+          JSON.stringify({
+            done: true,
+            done_reason: "stop",
+            response: "local ocr text",
+          }),
+          {
+            status: 200,
+          },
+        );
       },
     });
 
@@ -250,12 +264,13 @@ describe("extractor providers", () => {
     const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
     const provider = anthropicOCR({
       apiKey: "anthropic-key",
-      defaultModel: "claude-3-5-sonnet-latest",
+      defaultModel: "claude-sonnet-5-5",
       fetch: async (input, init) => {
         calls.push({ init, input });
 
         return new Response(
           JSON.stringify({
+            stop_reason: "end_turn",
             content: [{ text: "claude pdf text", type: "text" }],
           }),
           { status: 200 },
@@ -279,7 +294,7 @@ describe("extractor providers", () => {
       "x-api-key": "anthropic-key",
     });
     expect(JSON.parse(String(calls[0]?.init?.body))).toMatchObject({
-      model: "claude-3-5-sonnet-latest",
+      model: "claude-sonnet-5-5",
       messages: [
         {
           content: [
@@ -297,5 +312,64 @@ describe("extractor providers", () => {
         },
       ],
     });
+  });
+});
+
+it("rejects retired models, oversized requests, truncated results and unsafe replies", async () => {
+  const input = { data: new Uint8Array([1]), contentType: "image/png" };
+  for (const factory of [anthropicOCR, geminiOCR]) {
+    expect(() =>
+      factory({ apiKey: "key", defaultModel: "claude-3-5-sonnet-latest" }),
+    ).toThrow();
+    expect(() =>
+      factory({ apiKey: "key", defaultModel: "gemini-2.5-flash" }),
+    ).toThrow();
+  }
+  let calls = 0;
+  const config = { apiKey: "key", defaultModel: "gpt-4.1-mini" };
+  const provider = openaiOCR({
+    ...config,
+    fetch: async () => {
+      calls++;
+      return Response.json({ status: "incomplete", output_text: "partial" });
+    },
+  });
+  await expect(
+    provider.extractText({ data: new Uint8Array(8 * 1024 * 1024 + 1) }),
+  ).rejects.toThrow();
+  expect(calls).toBe(0);
+  await expect(provider.extractText(input)).rejects.toThrow();
+  for (const response of [
+    new Response("sensitive", { status: 402 }),
+    new Response("x".repeat(1048577)),
+    new Response("sensitive"),
+  ]) {
+    const broken = openaiOCR({ ...config, fetch: async () => response });
+    await expect(broken.extractText(input)).rejects.toThrow(
+      /^OCR (API error 402|transport or response failed)$/,
+    );
+  }
+});
+import { createManagedRAGPDFExtractor } from "../src/ingestion/extraction";
+it("authorizes the immutable PDF once and delegates accounting to the gateway", async () => {
+  const input = { data: new Uint8Array([1]), name: "one.pdf" };
+  const extractor = createManagedRAGPDFExtractor({
+    async authorize(hash) {
+      expect(hash).toHaveLength(64);
+      input.data[0] = 2;
+      return "grant";
+    },
+    gateway: {
+      async extract(grant: string, { data }) {
+        expect(grant).toBe("grant");
+        expect(data[0]).toBe(1);
+        return { pages: 1, text: "verified" };
+      },
+    },
+  });
+  expect(await extractor.supports(input)).toBe(true);
+  expect(await extractor.extract(input)).toMatchObject({
+    text: "verified",
+    metadata: { pages: 1 },
   });
 });

@@ -553,3 +553,4 @@ export {
 export { createRAGQuoteReferences } from "./retrieval/quoteReferences";
 
 export { createRAGSourceSchedule, runRAGSourceJob } from "./sync/schedule";
+export { createManagedRAGPDFExtractor } from "./ingestion/extraction";

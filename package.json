@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/rag",
-  "version": "0.34.0",
+  "version": "0.35.0",
   "homepage": "https://github.com/absolutejs/rag",
   "bugs": {
     "url": "https://github.com/absolutejs/rag/issues"
@@ -105,16 +105,16 @@
     "manifestContract": 2
   },
   "dependencies": {
-    "@absolutejs/documents": "^0.1.0",
+    "@absolutejs/billing": "0.27.0",
+    "@absolutejs/documents": "0.2.0",
     "@absolutejs/egress": "^0.4.0",
+    "@absolutejs/email": "^0.12.2",
     "@absolutejs/manifest": "^0.10.0",
     "@absolutejs/search": "^0.6.0",
     "@sinclair/typebox": "^0.34.0",
     "linkedom": "0.18.13",
     "robots-parser": "3.0.1",
-    "typebox": "^1.4.8",
-    "@absolutejs/email": "^0.12.2",
-    "@absolutejs/billing": "0.27.0"
+    "typebox": "^1.4.8"
   },
   "peerDependencies": {
     "@angular/core": "^21.0.0",

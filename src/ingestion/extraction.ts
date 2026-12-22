@@ -78,3 +78,37 @@ export const createRAGOCRProvider = (
   name: provider.name,
 });
 export type { RAGFileExtractorRegistryInput };
+
+// The gateway owns the run. Do not reserve the same page in a second spendCall.
+export function createManagedRAGPDFExtractor<G>(options: {
+  gateway: {
+    extract(
+      grant: G,
+      input: { data: Uint8Array },
+    ): Promise<{ text: string; pages: number }>;
+  };
+  authorize: (sha256: string) => Promise<G>;
+}): RAGFileExtractor {
+  return {
+    name: "managed-pdf",
+    supports: (input) =>
+      input.contentType === "application/pdf" ||
+      (!input.contentType && /\.pdf$/i.test(input.name ?? input.path ?? "")),
+    async extract(input) {
+      if (!input.data.byteLength || input.data.byteLength > 16 * 1024 * 1024)
+        throw Error("Invalid managed PDF size");
+      const data = new Uint8Array(input.data);
+      const grant = await options.authorize(
+        new Bun.CryptoHasher("sha256").update(data).digest("hex"),
+      );
+      const { text, pages } = await options.gateway.extract(grant, { data });
+      return {
+        text,
+        source: input.source,
+        title: input.name,
+        metadata: { ...input.metadata, pages },
+        extractor: "managed-pdf",
+      };
+    },
+  };
+}

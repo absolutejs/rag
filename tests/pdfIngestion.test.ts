@@ -93,7 +93,7 @@ test("retains explicit OCR fallback for a valid PDF with no text layer", async (
   const loaded = await loadRAGDocumentUpload({
     ...upload(bytes),
     extractors: [
-      createRAGPDFOCRExtractor({
+      createRAGPDFOCRExtractor({ trust:"local",
         provider: {
           name: "test-ocr",
           extractText: (input) => {

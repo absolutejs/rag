@@ -507,6 +507,7 @@ export type RAGOCRProvider = {
 };
 
 export type RAGPDFOCRExtractorOptions = {
+  trust: "local";
   provider: RAGOCRProvider;
   alwaysOCR?: boolean;
   minExtractedTextLength?: number;

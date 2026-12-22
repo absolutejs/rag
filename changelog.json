@@ -7,6 +7,35 @@
 				{
 					"kind": "breaking",
 					"migration": {
+						"instruction": "Use createManagedRAGPDFExtractor for paid PDFs. Declare local trust only for trusted local work. See README for model pins.",
+						"manual": true
+					},
+					"summary": "Require local trust and explicit models, bound OCR transports and integrate managed PDF recognition.",
+					"symbols": [
+						"createRAGPDFOCRExtractor",
+						"createRAGImageOCRExtractor",
+						"createRAGPagedPDFExtractor",
+						"openaiOCR",
+						"openaiCompatibleOCR",
+						"geminiOCR",
+						"anthropicOCR",
+						"ollamaOCR",
+						"AnthropicOCRConfig",
+						"GeminiOCRConfig",
+						"OllamaOCRConfig",
+						"OpenAIOCRConfig",
+						"RAGPDFOCRExtractorOptions"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.35.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "breaking",
+					"migration": {
 						"instruction": "Use HTTPS and exact vendor index and relevance_score rows. Chunk long inputs, handle timeouts and stop parsing provider errors. See the README for limits.",
 						"manual": true
 					},

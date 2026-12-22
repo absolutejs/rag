@@ -67,7 +67,7 @@ export type OpenAICompatibleTranscriptionConfig = OpenAITranscriptionConfig & {
 export type OpenAIOCRConfig = {
   apiKey: string;
   baseUrl?: string;
-  defaultModel?: string;
+  defaultModel: string;
   fetch?: FetchLike;
   prompt?: string;
 };
@@ -79,14 +79,14 @@ export type OpenAICompatibleOCRConfig = OpenAIOCRConfig & {
 export type GeminiOCRConfig = {
   apiKey: string;
   baseUrl?: string;
-  defaultModel?: string;
+  defaultModel: string;
   fetch?: FetchLike;
   prompt?: string;
 };
 
 export type OllamaOCRConfig = {
   baseUrl?: string;
-  defaultModel?: string;
+  defaultModel: string;
   fetch?: FetchLike;
   prompt?: string;
 };
@@ -101,7 +101,7 @@ export type OllamaTranscriptionConfig = {
 export type AnthropicOCRConfig = {
   apiKey: string;
   baseUrl?: string;
-  defaultModel?: string;
+  defaultModel: string;
   fetch?: FetchLike;
   prompt?: string;
 };

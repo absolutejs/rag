@@ -417,13 +417,13 @@ describe("reranking and extraction", () => {
 
   test("OCR outages count, and a blank scan doesn't", async () => {
     const input = { contentType: "image/png", data: new Uint8Array([1]) };
-    const blank = openaiOCR({
+    const blank = openaiOCR({defaultModel:"gpt-4.1-mini",
       apiKey: "k",
-      fetch: answering(200, { output: [] }),
+      fetch: answering(200, {status:"completed", output: [] }),
     });
     await quietly(3, () => blank.extractText(input));
     expect((await run("rag_extraction")).status).toBe("pass");
-    const broken = openaiOCR({ apiKey: "k", fetch: answering(500, "x") });
+    const broken = openaiOCR({defaultModel:"gpt-4.1-mini", apiKey: "k", fetch: answering(500, "x") });
     await quietly(3, () => broken.extractText(input));
     expect((await run("rag_extraction")).status).toBe("fail");
   });

@@ -3031,7 +3031,7 @@ describe("RAG ingestion helpers", () => {
       content: Buffer.from([255, 216, 255]).toString("base64"),
       contentType: "image/jpeg",
       encoding: "base64",
-      extractors: [createRAGImageOCRExtractor(ocr)],
+      extractors: [createRAGImageOCRExtractor({...ocr,trust:"local"})],
       name: "receipt.jpg",
     });
 
@@ -9917,7 +9917,7 @@ describe("RAG ingestion helpers", () => {
       content: makePDFFixture("%PDF-1.4\n%%EOF", "latin1").toString("base64"),
       contentType: "application/pdf",
       encoding: "base64",
-      extractors: [createRAGPDFOCRExtractor({ provider: ocr })],
+      extractors: [createRAGPDFOCRExtractor({ trust:"local", provider: ocr })],
       name: "scan.pdf",
     });
 
@@ -9970,7 +9970,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           minExtractedTextLength: 120,
           provider: ocr,
         }),
@@ -10093,7 +10093,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           minExtractedTextLength: 120,
           provider: ocr,
         }),
@@ -10193,7 +10193,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           minExtractedTextLength: 120,
           provider: ocr,
         }),
@@ -10290,7 +10290,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           minExtractedTextLength: 1000,
           provider: ocr,
         }),
@@ -10426,7 +10426,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           minExtractedTextLength: 1000,
           provider: ocr,
         }),
@@ -10594,7 +10594,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           minExtractedTextLength: 1000,
           provider: ocr,
         }),
@@ -10743,7 +10743,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           minExtractedTextLength: 1000,
           provider: ocr,
         }),
@@ -10946,7 +10946,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           minExtractedTextLength: 1000,
           provider: ocr,
         }),
@@ -11116,7 +11116,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           minExtractedTextLength: 2000,
           provider: ocr,
         }),
@@ -11359,7 +11359,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           minExtractedTextLength: 2000,
           provider: ocr,
         }),
@@ -11524,7 +11524,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           minExtractedTextLength: 2600,
           provider: ocr,
         }),
@@ -11721,7 +11721,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           alwaysOCR: true,
           provider: ocr,
         }),
@@ -11812,7 +11812,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           alwaysOCR: true,
           provider: ocr,
         }),
@@ -11931,7 +11931,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           alwaysOCR: true,
           provider: ocr,
         }),
@@ -11983,7 +11983,7 @@ describe("RAG ingestion helpers", () => {
 
     const loaded = await loadRAGDocumentsFromUploads({
       extractors: [
-        createRAGPDFOCRExtractor({
+        createRAGPDFOCRExtractor({ trust:"local",
           alwaysOCR: true,
           provider: ocr,
         }),
