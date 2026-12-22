@@ -6,7 +6,7 @@
       "name": "@absolutejs/rag",
       "dependencies": {
         "@absolutejs/billing": "0.27.0",
-        "@absolutejs/documents": "0.2.0",
+        "@absolutejs/documents": "0.3.0",
         "@absolutejs/egress": "^0.4.0",
         "@absolutejs/email": "^0.12.2",
         "@absolutejs/manifest": "^0.10.0",
@@ -109,7 +109,7 @@
 
     "@absolutejs/devices-capacitor": ["@absolutejs/devices-capacitor@0.8.2", "", { "dependencies": { "@capacitor/app": "^8.0.0", "@capacitor/browser": "^8.0.0", "@capacitor/network": "^8.0.0", "@capacitor/preferences": "^8.0.0" }, "peerDependencies": { "@absolutejs/devices": "^0.7.0", "@capacitor/camera": ">=8.1 <9", "@capacitor/clipboard": ">=8 <9", "@capacitor/core": ">=8 <9", "@capacitor/file-viewer": ">=2 <3", "@capacitor/filesystem": ">=8.1 <9", "@capacitor/geolocation": ">=8.2 <9", "@capacitor/haptics": ">=8 <9", "@capacitor/keyboard": ">=8 <9", "@capacitor/local-notifications": ">=8.2 <8.3", "@capacitor/push-notifications": ">=8.1 <9", "@capacitor/share": ">=8 <9" }, "optionalPeers": ["@capacitor/camera", "@capacitor/clipboard", "@capacitor/file-viewer", "@capacitor/filesystem", "@capacitor/geolocation", "@capacitor/haptics", "@capacitor/keyboard", "@capacitor/local-notifications", "@capacitor/push-notifications", "@capacitor/share"] }, "sha512-azR/QmL6vVP/V2sjrwCiTusdw+1B8Oeu91/eox/HRg1i77AIKkyoECVi9CdpO8bryBQ2+dX/aG+thXGsdrSVpg=="],
 
-    "@absolutejs/documents": ["@absolutejs/documents@0.2.0", "", { "dependencies": { "pdf-lib": "1.17.1", "pdfjs-dist": "6.3.289", "zod": "^4.0.0" }, "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-rVBCt57BqWH6TH/v3Zlt2U1pAgLIfVcsDxz4Njy/Zh629FGURWgkUZsC7neBw7/15VdwBuROJROI7ZzltEW6jQ=="],
+    "@absolutejs/documents": ["@absolutejs/documents@0.3.0", "", { "dependencies": { "pdf-lib": "1.17.1", "pdfjs-dist": "6.3.289", "zod": "^4.0.0" }, "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-GbG5AWfhrIfwGJlzDAFVxvCK14On5vXJH01TQbgz8rOtiuSTQWLUF7ajdkn1krBZ2+76u2ZwtAJkszsz5k/Rbw=="],
 
     "@absolutejs/egress": ["@absolutejs/egress@0.4.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-UR06lksyZ+PRSyix3OKnS32kUUvFmtb3mjJebqSOghH5A5xTBq2M1zJLhI6CnQcRSLIs3dxFbhCmeDsSAQSnvw=="],
 

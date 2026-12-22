@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/rag",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "homepage": "https://github.com/absolutejs/rag",
   "bugs": {
     "url": "https://github.com/absolutejs/rag/issues"
@@ -106,7 +106,7 @@
   },
   "dependencies": {
     "@absolutejs/billing": "0.27.0",
-    "@absolutejs/documents": "0.2.0",
+    "@absolutejs/documents": "0.3.0",
     "@absolutejs/egress": "^0.4.0",
     "@absolutejs/email": "^0.12.2",
     "@absolutejs/manifest": "^0.10.0",

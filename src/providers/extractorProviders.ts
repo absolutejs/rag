@@ -12,7 +12,11 @@ function checkModel(model: string, provider: string) {
     throw Error("Explicit supported OCR model required");
   return model;
 }
-function boundedOCR(send: NonNullable<OpenAIOCRConfig["fetch"]>, local: boolean) {
+function boundedExtraction(
+  send: NonNullable<OpenAIOCRConfig["fetch"]>,
+  local: boolean,
+  label = "OCR",
+) {
   return async (endpoint: string, init: RequestInit) => {
     const url = new URL(endpoint);
     if (
@@ -26,10 +30,11 @@ function boundedOCR(send: NonNullable<OpenAIOCRConfig["fetch"]>, local: boolean)
       url.password ||
       url.search ||
       url.hash ||
-      typeof init.body !== "string" ||
-      Buffer.byteLength(init.body) > 12 * 1024 * 1024
+      (typeof init.body === "string"
+        ? Buffer.byteLength(init.body) > 12 * 1024 * 1024
+        : !(init.body instanceof FormData))
     )
-      throw Error("Invalid OCR request");
+      throw Error("Invalid " + label + " request");
     const controller = new AbortController();
     let status = 0;
     const task = async () => {
@@ -58,7 +63,9 @@ function boundedOCR(send: NonNullable<OpenAIOCRConfig["fetch"]>, local: boolean)
       ]);
     } catch {
       throw Error(
-        status ? "OCR API error " + status : "OCR transport or response failed",
+        status
+          ? label + " API error " + status
+          : label + " transport or response failed",
       );
     } finally {
       clearTimeout(timer);
@@ -90,29 +97,11 @@ const DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
 const DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434";
 const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 const ANTHROPIC_API_VERSION = "2023-06-01";
-const DEFAULT_TRANSCRIPTION_PROMPT =
-  "Transcribe the full spoken content as clean text. Preserve names, dates, and factual wording.";
 const DEFAULT_OCR_PROMPT =
   "Extract all readable text exactly and return only the text content in reading order.";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
-
-const toErrorMessage = async (response: Response) => {
-  const text = await response.text();
-
-  return text || `Request failed with status ${response.status}`;
-};
-
-const parseJsonResponse = async (response: Response) => {
-  const text = await response.text();
-
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error(`Provider returned invalid JSON: ${text}`);
-  }
-};
 
 const inferFileName = (input: RAGFileExtractionInput, fallback: string) =>
   input.name ??
@@ -175,7 +164,7 @@ const createOpenAITranscriptionRequest = (
     }),
   );
   form.append("model", model);
-  form.append("response_format", "verbose_json");
+  form.append("response_format", "json");
 
   if (config.language) {
     form.append("language", config.language);
@@ -224,7 +213,7 @@ const createOpenAIOCRInput = (
 export const anthropicOCR = (config: AnthropicOCRConfig): RAGOCRProvider => {
   const baseUrl = config.baseUrl ?? DEFAULT_ANTHROPIC_BASE_URL;
   const model = checkModel(config.defaultModel, "anthropic");
-  const fetchImpl = boundedOCR(config.fetch ?? fetch, false);
+  const fetchImpl = boundedExtraction(config.fetch ?? fetch, false);
 
   return createRAGOCRProvider({
     name: "anthropic",
@@ -317,7 +306,7 @@ export const anthropicOCR = (config: AnthropicOCRConfig): RAGOCRProvider => {
 export const geminiOCR = (config: GeminiOCRConfig): RAGOCRProvider => {
   const baseUrl = config.baseUrl ?? DEFAULT_GEMINI_BASE_URL;
   const model = checkModel(config.defaultModel, "gemini");
-  const fetchImpl = boundedOCR(config.fetch ?? fetch, false);
+  const fetchImpl = boundedExtraction(config.fetch ?? fetch, false);
 
   return createRAGOCRProvider({
     name: "gemini",
@@ -408,7 +397,7 @@ export const geminiOCR = (config: GeminiOCRConfig): RAGOCRProvider => {
 export const ollamaOCR = (config: OllamaOCRConfig): RAGOCRProvider => {
   const baseUrl = config.baseUrl ?? DEFAULT_OLLAMA_BASE_URL;
   const model = checkModel(config.defaultModel, "ollama");
-  const fetchImpl = boundedOCR(config.fetch ?? fetch, true);
+  const fetchImpl = boundedExtraction(config.fetch ?? fetch, true);
 
   return createRAGOCRProvider({
     name: "ollama",
@@ -464,50 +453,8 @@ export const ollamaOCR = (config: OllamaOCRConfig): RAGOCRProvider => {
   });
 };
 export const ollamaTranscriber = (
-  config: OllamaTranscriptionConfig = {},
-): RAGMediaTranscriber => {
-  const baseUrl = config.baseUrl ?? DEFAULT_OLLAMA_BASE_URL;
-  const fetchImpl = config.fetch ?? fetch;
-
-  return createRAGMediaTranscriber({
-    name: "ollama",
-    transcribe: async (input) => {
-      const model = config.defaultModel ?? "qwen2.5vl";
-      const response = await fetchImpl(`${baseUrl}/api/generate`, {
-        body: JSON.stringify({
-          model,
-          prompt: config.prompt ?? DEFAULT_TRANSCRIPTION_PROMPT,
-          images: [Buffer.from(input.data).toString("base64")],
-          stream: false,
-        }),
-        headers: {
-          "Content-Type": "application/json",
-        },
-        method: "POST",
-        redirect: "error",
-      });
-
-      if (!response.ok) {
-        throw new Error(
-          `Ollama transcription API error ${response.status}: ${await toErrorMessage(response)}`,
-        );
-      }
-
-      const payload = await parseJsonResponse(response);
-      if (!isRecord(payload) || typeof payload.response !== "string") {
-        throw new Error("Ollama transcription response did not contain text.");
-      }
-
-      return {
-        metadata: {
-          providerName: "ollama",
-          transcriptionModel: model,
-        },
-        text: payload.response.trim(),
-      };
-    },
-  });
-};
+  config: OllamaTranscriptionConfig,
+): RAGMediaTranscriber => transcription(config, "ollama");
 export const openaiCompatibleOCR = (
   config: OpenAICompatibleOCRConfig,
 ): RAGOCRProvider =>
@@ -520,11 +467,7 @@ export const openaiCompatibleOCR = (
   );
 export const openaiCompatibleTranscriber = (
   config: OpenAICompatibleTranscriptionConfig,
-): RAGMediaTranscriber =>
-  openaiTranscriber({
-    ...config,
-    baseUrl: config.baseUrl,
-  });
+): RAGMediaTranscriber => transcription(config, "compatible");
 export const openaiOCR = (config: OpenAIOCRConfig): RAGOCRProvider =>
   responsesOCR(config, "openai");
 function responsesOCR(
@@ -533,7 +476,7 @@ function responsesOCR(
 ): RAGOCRProvider {
   const baseUrl = config.baseUrl ?? DEFAULT_OPENAI_BASE_URL;
   const model = checkModel(config.defaultModel, provider);
-  const fetchImpl = boundedOCR(config.fetch ?? fetch, false);
+  const fetchImpl = boundedExtraction(config.fetch ?? fetch, false);
 
   return createRAGOCRProvider({
     name: "openai",
@@ -599,41 +542,65 @@ function responsesOCR(
 }
 export const openaiTranscriber = (
   config: OpenAITranscriptionConfig,
-): RAGMediaTranscriber => {
-  const baseUrl = config.baseUrl ?? DEFAULT_OPENAI_BASE_URL;
-  const fetchImpl = config.fetch ?? fetch;
-
+): RAGMediaTranscriber => transcription(config, "openai");
+function transcription(
+  config: OpenAITranscriptionConfig | OllamaTranscriptionConfig,
+  name: "openai" | "ollama" | "compatible",
+): RAGMediaTranscriber {
+  const local = name === "ollama";
+  const model =
+    config.defaultModel ?? (name === "openai" ? "gpt-transcribe" : "");
+  if (
+    !/^[a-zA-Z0-9_.:-]{1,128}$/.test(model) ||
+    (name === "openai" && model !== "gpt-transcribe")
+  )
+    throw Error("Unsupported transcription model");
+  const url =
+    (
+      config.baseUrl ??
+      (local ? DEFAULT_OLLAMA_BASE_URL : DEFAULT_OPENAI_BASE_URL)
+    ).replace(/\/$/, "") + "/v1/audio/transcriptions";
+  const request = boundedExtraction(
+    config.fetch ?? fetch,
+    local,
+    "Transcription",
+  );
+  const apiKey = "apiKey" in config ? config.apiKey : undefined;
+  if (!local && !apiKey) throw Error("Missing transcription credential");
+  const opts = { ...config, apiKey: apiKey ?? "" };
   return createRAGMediaTranscriber({
-    name: "openai",
-    transcribe: async (input) => {
-      const model = config.defaultModel ?? "gpt-4o-mini-transcribe";
-      const response = await fetchImpl(`${baseUrl}/v1/audio/transcriptions`, {
-        body: createOpenAITranscriptionRequest(input, config, model),
-        headers: {
-          Authorization: `Bearer ${config.apiKey}`,
-        },
+    name,
+    async transcribe(input) {
+      if (
+        !(input.data instanceof Uint8Array) ||
+        !input.data.length ||
+        input.data.length > 24000000 ||
+        (opts.prompt?.length ?? 0) > 4096 ||
+        ("language" in opts && (opts.language?.length ?? 0) > 32) ||
+        [input.name, input.path, input.source, input.contentType].some(
+          (v) => v && v.length > 1024,
+        )
+      )
+        throw Error("Transcription input outside limits");
+      const payload = await request(url, {
+        body: createOpenAITranscriptionRequest(input, opts, model),
+        headers: apiKey ? { Authorization: "Bearer " + apiKey } : {},
         method: "POST",
-        redirect: "error",
       });
-
-      if (!response.ok) {
-        throw new Error(
-          `OpenAI transcription API error ${response.status}: ${await toErrorMessage(response)}`,
-        );
-      }
-
-      const payload = await parseJsonResponse(response);
-      if (!isRecord(payload) || typeof payload.text !== "string") {
-        throw new Error("OpenAI transcription response is missing text.");
-      }
-
+      if (
+        !isRecord(payload) ||
+        payload.error ||
+        payload.incomplete_details ||
+        payload.truncated ||
+        ("status" in payload && payload.status !== "completed") ||
+        typeof payload.text !== "string" ||
+        !payload.text.trim()
+      )
+        throw Error("Invalid transcription result");
       return {
-        metadata: {
-          providerName: "openai",
-          transcriptionModel: model,
-        },
         text: payload.text,
+        metadata: { providerName: name, transcriptionModel: model },
       };
     },
   });
-};
+}

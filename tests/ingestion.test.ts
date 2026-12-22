@@ -1797,7 +1797,7 @@ describe("RAG ingestion helpers", () => {
       content: Buffer.from([1, 2, 3]).toString("base64"),
       contentType: "video/mp4",
       encoding: "base64",
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       name: "demo.mp4",
     });
 
@@ -1831,7 +1831,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -1902,7 +1902,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -1989,7 +1989,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -2063,7 +2063,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -2123,7 +2123,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -2183,7 +2183,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -2243,7 +2243,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -2307,7 +2307,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -2378,7 +2378,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -2460,7 +2460,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -2526,7 +2526,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -2596,7 +2596,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -2677,7 +2677,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -2740,7 +2740,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -2813,7 +2813,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -2904,7 +2904,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -2968,7 +2968,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const loaded = await loadRAGDocumentsFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),
@@ -3085,7 +3085,7 @@ describe("RAG ingestion helpers", () => {
       encoding: "base64",
       extractors: [
         createRAGArchiveFileExtractor(archive, {
-          entryExtractors: [createRAGMediaFileExtractor(transcriber)],
+          entryExtractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
         }),
       ],
       name: "bundle.zip",
@@ -9607,7 +9607,7 @@ describe("RAG ingestion helpers", () => {
     });
 
     const upsert = await buildRAGUpsertInputFromUploads({
-      extractors: [createRAGMediaFileExtractor(transcriber)],
+      extractors: [createRAGMediaFileExtractor({...transcriber,trust:"local"})],
       uploads: [
         {
           content: Buffer.from([1, 2, 3]).toString("base64"),

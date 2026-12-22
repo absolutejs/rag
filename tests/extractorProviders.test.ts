@@ -15,7 +15,7 @@ describe("extractor providers", () => {
     const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
     const provider = openaiTranscriber({
       apiKey: "test-key",
-      defaultModel: "gpt-4o-mini-transcribe",
+      defaultModel: "gpt-transcribe",
       fetch: async (input, init) => {
         calls.push({ init, input });
 
@@ -41,8 +41,8 @@ describe("extractor providers", () => {
     });
     expect(calls[0]?.init?.body).toBeInstanceOf(FormData);
     const body = calls[0]?.init?.body as FormData;
-    expect(body.get("model")).toBe("gpt-4o-mini-transcribe");
-    expect(body.get("response_format")).toBe("verbose_json");
+    expect(body.get("model")).toBe("gpt-transcribe");
+    expect(body.get("response_format")).toBe("json");
     expect(body.get("file")).toBeInstanceOf(File);
   });
 
@@ -234,14 +234,13 @@ describe("extractor providers", () => {
     const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
     const provider = ollamaTranscriber({
       baseUrl: "http://localhost:11434",
-      defaultModel: "qwen2.5vl",
+      defaultModel: "whisper",
       fetch: async (input, init) => {
         calls.push({ init, input });
 
-        return new Response(
-          JSON.stringify({ response: "local transcript text" }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ text: "local transcript text" }), {
+          status: 200,
+        });
       },
     });
 
@@ -252,12 +251,10 @@ describe("extractor providers", () => {
     });
 
     expect(result.text).toBe("local transcript text");
-    expect(String(calls[0]?.input)).toBe("http://localhost:11434/api/generate");
-    expect(JSON.parse(String(calls[0]?.init?.body))).toMatchObject({
-      model: "qwen2.5vl",
-      stream: false,
-      images: [expect.any(String)],
-    });
+    expect(String(calls[0]?.input)).toBe(
+      "http://localhost:11434/v1/audio/transcriptions",
+    );
+    expect((calls[0]?.init?.body as FormData).get("file")).toBeInstanceOf(File);
   });
 
   it("builds Anthropic OCR requests for PDFs and parses text content", async () => {
@@ -372,4 +369,24 @@ it("authorizes the immutable PDF once and delegates accounting to the gateway", 
     text: "verified",
     metadata: { pages: 1 },
   });
+});
+it("rejects unsafe and ambiguous transcriptions without leaking provider data", async () => {
+  expect(() =>
+    openaiTranscriber({ apiKey: "k", defaultModel: "whisper-1" }),
+  ).toThrow();
+  const input = { data: new Uint8Array([1]) };
+  for (const reply of [
+    new Response("PRIVATE", { status: 500 }),
+    new Response("PRIVATE"),
+    Response.json({ text: "x".repeat(1048576) }),
+    Response.json({ text: "partial", status: "incomplete" }),
+  ]) {
+    const provider = openaiTranscriber({
+      apiKey: "k",
+      fetch: async () => reply,
+    });
+    await expect(provider.transcribe(input)).rejects.toThrow(
+      /^(Transcription (API error 500|transport or response failed)|Invalid transcription result)$/,
+    );
+  }
 });

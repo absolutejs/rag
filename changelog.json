@@ -7,6 +7,28 @@
 				{
 					"kind": "breaking",
 					"migration": {
+						"instruction": "Use createManagedRAGMediaExtractor for paid uploads and set explicit compatible model IDs. See README.",
+						"manual": true
+					},
+					"summary": "Require local trust for media, migrate transcription clients and support managed upload grants.",
+					"symbols": [
+						"createRAGMediaFileExtractor",
+						"openaiTranscriber",
+						"ollamaTranscriber",
+						"openaiCompatibleTranscriber",
+						"OllamaTranscriptionConfig",
+						"OpenAICompatibleTranscriptionConfig"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.36.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "breaking",
+					"migration": {
 						"instruction": "Use createManagedRAGPDFExtractor for paid PDFs. Declare local trust only for trusted local work. See README for model pins.",
 						"manual": true
 					},

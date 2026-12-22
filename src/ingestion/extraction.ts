@@ -112,3 +112,41 @@ export function createManagedRAGPDFExtractor<G>(options: {
     },
   };
 }
+
+import { mediaDocuments } from "@absolutejs/documents";
+export function createManagedRAGMediaExtractor<G>(options: {
+  gateway: {
+    mode: "upload" | "turn";
+    transcribe(
+      grant: G,
+      input: { data: Uint8Array },
+    ): Promise<{
+      text: string;
+      segments: { text: string; startMs: number; endMs: number }[];
+    }>;
+  };
+  authorize: (sha256: string) => Promise<G>;
+}): RAGFileExtractor {
+  if (options.gateway.mode !== "upload")
+    throw Error("Expected an upload gateway");
+  return {
+    name: "managed-media",
+    supports: (input) =>
+      /^(audio|video)\//i.test(input.contentType ?? "") ||
+      /\.(wav|mp3|mp4|ogg|webm|flac|m4a|aac|mkv)$/i.test(
+        input.name ?? input.path ?? "",
+      ),
+    async extract(input) {
+      if (!input.data.byteLength || input.data.byteLength > 33554432)
+        throw Error("Invalid managed media size");
+      const data = new Uint8Array(input.data);
+      const grant = await options.authorize(
+        new Bun.CryptoHasher("sha256").update(data).digest("hex"),
+      );
+      return mediaDocuments(
+        input,
+        await options.gateway.transcribe(grant, { data }),
+      );
+    },
+  };
+}

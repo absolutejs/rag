@@ -33,7 +33,7 @@ export const manifest = defineManifest<
     accent: "#10b981",
     category: "ai",
     description:
-      "Use createManagedRAGPDFExtractor with AI Gateway for paid PDF recognition. Legacy OCR extractors require explicit local trust. Retrieval-augmented generation for AbsoluteJS: ingest documents, URLs, and uploads into a pluggable vector store (`rag/vector-store`), embed with any provider (`rag/embedding-provider`), search with hybrid vector + lexical retrieval, optionally rerank (`rag/reranker`), and mount the `ragChat` Elysia plugin for grounded answers with citations. Evaluation suites, sync sources, and admin surfaces included.",
+      "Use createManagedRAGMediaExtractor for paid file transcription. Use createManagedRAGPDFExtractor with AI Gateway for paid PDF recognition. Legacy OCR extractors require explicit local trust. Retrieval-augmented generation for AbsoluteJS: ingest documents, URLs, and uploads into a pluggable vector store (`rag/vector-store`), embed with any provider (`rag/embedding-provider`), search with hybrid vector + lexical retrieval, optionally rerank (`rag/reranker`), and mount the `ragChat` Elysia plugin for grounded answers with citations. Evaluation suites, sync sources, and admin surfaces included.",
     docsUrl: "https://github.com/absolutejs/rag",
     name: "@absolutejs/rag",
     tagline: "Answer questions from your own content.",

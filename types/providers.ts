@@ -61,6 +61,7 @@ export type OpenAITranscriptionConfig = {
 };
 
 export type OpenAICompatibleTranscriptionConfig = OpenAITranscriptionConfig & {
+  defaultModel: string;
   baseUrl: string;
 };
 
@@ -93,7 +94,7 @@ export type OllamaOCRConfig = {
 
 export type OllamaTranscriptionConfig = {
   baseUrl?: string;
-  defaultModel?: string;
+  defaultModel: string;
   fetch?: FetchLike;
   prompt?: string;
 };
