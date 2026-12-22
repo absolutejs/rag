@@ -296,6 +296,11 @@ export const watchEmbed = <
   provider: Embedder<Input>,
 ): Embedder<Input>["embed"] => {
   if (log.recorders.has(provider.embed)) return provider.embed;
+  // Only gateway adapters opt in. Bind admission to the same function we call,
+  // even if a host mutates the provider while reservation is in progress.
+  const binding = Symbol.for("@absolutejs/rag/embedding-adapter/1");
+  const adapter = provider.embed;
+  const guarded = Reflect.get(adapter, binding) === true;
   const watched: Embedder<Input>["embed"] = (input) =>
     watchRAG(
       "embeddings",
@@ -309,9 +314,12 @@ export const watchEmbed = <
           {
             kind: "embedding",
             route: input.model ?? provider.defaultModel ?? "custom",
-            input,
+            input: guarded
+              ? Object.defineProperty({ ...input }, binding, { value: adapter })
+              : input,
           },
-          () => provider.embed(input),
+          () =>
+            guarded ? adapter.call(provider, input) : provider.embed(input),
         ),
       input.signal,
     );
