@@ -28,6 +28,16 @@ export type RAGFailureKind =
   | "model"
   | "rate-limit"
   | "unreachable"
+  /** The store's tables, extension or index are missing. Lasts. */
+  | "schema"
+  /** The store is locked or out of connections. */
+  | "busy"
+  /** The store only accepts reads. */
+  | "readonly"
+  /** The store is out of space. */
+  | "full"
+  /** The store returned data rag can't use (a corrupt row). */
+  | "invalid"
   | "error";
 
 export type RAGHealthEvent = {
@@ -65,6 +75,8 @@ type RAGHealthLog = {
   recorders: WeakSet<object>;
   running: Map<symbol, Running>;
   series: Map<RAGHealthSeries, RAGHealthEvent[]>;
+  /** When text was last embedded with the stand-in (`createRAGVector`). */
+  standInAt?: number;
 };
 
 const RETENTION_MS = 60 * 60_000;
@@ -155,6 +167,71 @@ const UNREACHABLE =
 const CALLER =
   /unsafe_url|blocked_address|blocked_url|invalid_url|Research (?:budget denied|output \w+ limit)|did not contain text|missing text|too long|maximum context|context length|not supported for|unsupported (?:file|media|image|format)|No RAG file extractor|requires? (?:a non-empty|one of upload)/iu;
 
+const FAILURE_KINDS: ReadonlySet<string> = new Set<RAGFailureKind>([
+  "allowance",
+  "busy",
+  "credentials",
+  "dimensions",
+  "error",
+  "full",
+  "invalid",
+  "model",
+  "rate-limit",
+  "readonly",
+  "schema",
+  "unreachable",
+]);
+
+/** The property a store or provider sets on an error (or its cause) to say
+ *  what kind of failure it is, when only it knows: an index that doesn't
+ *  exist is "schema", not an unknown model. */
+export const RAG_FAILURE = "ragFailure";
+
+/**
+ * An error that says its kind, for an adapter to throw (or pass as `cause`).
+ * Only the name and the kind are read; the message never reaches the log.
+ */
+export const ragFailure = (
+  kind: RAGFailureKind,
+  message = "RAG operation failed",
+  options: { cause?: unknown; name?: string } = {},
+): Error & { ragFailure: RAGFailureKind } => {
+  const error = new Error(
+    message,
+    options.cause === undefined ? undefined : { cause: options.cause },
+  );
+  if (options.name) error.name = options.name;
+  return Object.assign(error, { ragFailure: kind });
+};
+
+/* Postgres SQLSTATEs (postgres.js `code`, Bun SQL `errno`) and SQLite result
+ * codes, which mean the same in every store. */
+const storeKind = (
+  error: unknown,
+  text: string,
+): RAGFailureKind | undefined => {
+  const state = String(read(error, "errno") ?? read(error, "code") ?? "");
+  if (
+    /^(?:42P01|42703|42704|3F000|58P01)$/u.test(state) ||
+    /relation .* does not exist|type "vector" does not exist|no such (?:table|column|module)/iu.test(
+      text,
+    )
+  )
+    return "schema";
+  if (state === "25006" || /SQLITE_READONLY|read-only transaction/u.test(text))
+    return "readonly";
+  if (state === "53100" || /SQLITE_FULL|ENOSPC|No space left/u.test(text))
+    return "full";
+  if (/SQLITE_CORRUPT|SQLITE_NOTADB|malformed/u.test(text)) return "invalid";
+  if (
+    /^(?:53300|55P03|40001|40P01)$/u.test(state) ||
+    /SQLITE_BUSY|SQLITE_LOCKED|database is locked/u.test(text)
+  )
+    return "busy";
+
+  return undefined;
+};
+
 const ownKind = (error: unknown): RAGFailureKind | null | undefined => {
   const kind = read(error, "embeddingErrorKind");
   if (kind === "allowance") return "allowance";
@@ -182,11 +259,16 @@ export const ragFailureKind = (
   error: unknown,
   depth = 0,
 ): RAGFailureKind | null => {
-  const text = ["name", "code", "message"]
+  const hinted = read(error, RAG_FAILURE);
+  if (typeof hinted === "string" && FAILURE_KINDS.has(hinted))
+    return hinted as RAGFailureKind;
+  const text = ["name", "code", "errno", "message"]
     .map((name) => read(error, name))
     .filter((part) => typeof part === "string")
     .join(" ");
   if (read(error, "name") === "AbortError") return null;
+  const stored = storeKind(error, text);
+  if (stored !== undefined) return stored;
   if (/embedding dimension mismatch/u.test(text)) return "dimensions";
   if (ALLOWANCE.test(text)) return "allowance";
   if (CREDENTIALS.test(text)) return "credentials";
@@ -402,7 +484,15 @@ export const ragHealthEvents = (series: RAGHealthSeries) => {
 };
 
 /** Forget everything recorded, for tests. */
+/** Text was embedded with the stand-in, which counts letters instead of
+ *  reading meaning: no embedding provider is configured. */
+export const recordStandInEmbedding = (when = Date.now()) => {
+  log.standInAt = when;
+};
+export const standInEmbeddingAt = () => log.standInAt;
+
 export const clearRAGHealthLog = () => {
+  log.standInAt = undefined;
   log.jobs.clear();
   log.lastSuccess.clear();
   log.running.clear();

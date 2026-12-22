@@ -417,13 +417,18 @@ describe("reranking and extraction", () => {
 
   test("OCR outages count, and a blank scan doesn't", async () => {
     const input = { contentType: "image/png", data: new Uint8Array([1]) };
-    const blank = openaiOCR({defaultModel:"gpt-4.1-mini",
+    const blank = openaiOCR({
+      defaultModel: "gpt-4.1-mini",
       apiKey: "k",
-      fetch: answering(200, {status:"completed", output: [] }),
+      fetch: answering(200, { status: "completed", output: [] }),
     });
     await quietly(3, () => blank.extractText(input));
     expect((await run("rag_extraction")).status).toBe("pass");
-    const broken = openaiOCR({defaultModel:"gpt-4.1-mini", apiKey: "k", fetch: answering(500, "x") });
+    const broken = openaiOCR({
+      defaultModel: "gpt-4.1-mini",
+      apiKey: "k",
+      fetch: answering(500, "x"),
+    });
     await quietly(3, () => broken.extractText(input));
     expect((await run("rag_extraction")).status).toBe("fail");
   });
@@ -900,5 +905,39 @@ describe("research", () => {
     const runtime = research(down, async () => false);
     await quietly(3, () => ask(runtime));
     expect((await run("rag_research")).status).toBe("pass");
+  });
+});
+
+describe("store kinds, hints and the stand-in embedding", () => {
+  test("SQLSTATEs, SQLite codes and hints say what broke", async () => {
+    const { ragFailure, ragFailureKind } = await import("../src/health");
+    expect(ragFailureKind({ errno: "42P01", message: "x" })).toBe("schema");
+    expect(
+      ragFailureKind({ code: "SQLITE_BUSY", message: "database is locked" }),
+    ).toBe("busy");
+    expect(ragFailureKind({ code: "SQLITE_READONLY" })).toBe("readonly");
+    expect(ragFailureKind({ code: "53100" })).toBe("full");
+    expect(
+      ragFailureKind(
+        ragFailure("schema", "index missing", { cause: { status: 404 } }),
+      ),
+    ).toBe("schema");
+  });
+
+  test("embedding with the stand-in warns rag_embeddings", async () => {
+    const { clearRAGHealthLog, createRAGHealthChecks } =
+      await import("../src/health");
+    const { createRAGVector } = await import("../src/adapters/utils");
+    clearRAGHealthLog();
+    const check = () =>
+      createRAGHealthChecks({ graceMs: 0 })
+        .find((entry) => entry.name === "rag_embeddings")
+        ?.check();
+    expect((await check())?.status).toBe("pass");
+    createRAGVector("hello");
+    const result = await check();
+    expect(result?.status).toBe("warn");
+    expect(result?.message).toContain("stand-in");
+    clearRAGHealthLog();
   });
 });

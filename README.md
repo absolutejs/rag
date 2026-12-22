@@ -110,7 +110,7 @@ research record as they run.
 | `rag_search`          | public   | a search failed                                                                                                          | searches fail 3 times in a row                                                                              |
 | `rag_answers`         | public   | an answer failed or wasn't saved                                                                                         | 3 in a row                                                                                                  |
 | `rag_indexing`        | public   | adding content failed                                                                                                    | 3 in a row                                                                                                  |
-| `rag_embeddings`      | team     | a call failed                                                                                                            | 3 in a row, or at once for refused credentials, spent credit, an unknown model or vectors of the wrong size |
+| `rag_embeddings`      | team     | a call failed, or text was embedded with the stand-in (no embedding provider configured)                                 | 3 in a row, or at once for refused credentials, spent credit, an unknown model or vectors of the wrong size |
 | `rag_embedding_cache` | team     | the cache can't be read or written                                                                                       | never: text is only paid for again                                                                          |
 | `rag_reranking`       | team     | a call failed                                                                                                            | 3 in a row, or at once as above                                                                             |
 | `rag_store`           | team     | a query, write or removal failed                                                                                         | 3 in a row for one operation                                                                                |
@@ -131,6 +131,15 @@ Syncs and crawls can be hours apart, so their last result counts until they run
 again. One that hasn't run again in 24 hours (`forgetAfterMs`) is dropped,
 unless the manager has `loadState`: then the saved record decides, also when
 another instance ran the sync since.
+
+Store adapters say what kind of failure an error is with
+`ragFailure("schema", message, { cause })` from `@absolutejs/rag/health`, which
+also exports `watchRAG`, `recordRAGSuccess` and `recordRAGFailure`. Without a
+hint, Postgres SQLSTATEs and SQLite result codes are read: missing tables or
+extension (fails at once), locked or out of connections, read-only, out of
+space and corrupt data. A store with no embedding provider embeds with
+`createRAGVector`, which counts letters, so `rag_embeddings` warns while it is
+used.
 
 Options: `windowMs` (5 min), `failAfter` (3), `stuckAfterMs` (1 h),
 `forgetAfterMs` (24 h), `graceMs` (2 min after start, while a failing check

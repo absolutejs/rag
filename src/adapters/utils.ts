@@ -1,9 +1,13 @@
+import { recordStandInEmbedding } from "../healthLog";
+
 const vectorDimensionDefault = 24;
 
 export const createRAGVector = (
   text: string,
   dimensions = vectorDimensionDefault,
 ) => {
+  // Only stores with no embedding provider call this: `rag_embeddings` warns.
+  recordStandInEmbedding();
   const bucket = new Array(dimensions).fill(0);
   const content = text.toLowerCase();
 
