@@ -25,9 +25,21 @@ import {
   type RAGHealthJob,
   type RAGHealthSeries,
   type RAGJobState,
+  standInEmbeddingAt,
 } from "./healthLog";
 
-export { clearRAGHealthLog, type RAGHealthEvent } from "./healthLog";
+export {
+  clearRAGHealthLog,
+  RAG_FAILURE,
+  ragFailure,
+  ragFailureKind,
+  recordRAGFailure,
+  recordRAGSuccess,
+  watchRAG,
+  type RAGFailureKind,
+  type RAGHealthEvent,
+  type RAGHealthSeries,
+} from "./healthLog";
 
 export type RAGHealthCheckName =
   | "rag_search"
@@ -83,11 +95,16 @@ const BLOCKING: Partial<Record<RAGFailureKind, string>> = {
   dimensions:
     "the embeddings aren't the size the index was built for, so nothing can be searched or added",
   model: "the configured model doesn't exist",
+  schema: "its tables, extension or index are missing",
 };
 
 const REASONS: Partial<Record<RAGFailureKind, string>> = {
   ...BLOCKING,
+  busy: "it is locked or out of connections",
+  full: "it is out of space",
+  invalid: "it returns data that can't be used",
   "rate-limit": "the provider is limiting requests",
+  readonly: "it only accepts reads",
   unreachable: "it can't be reached",
 };
 
@@ -292,11 +309,26 @@ export const createRAGHealthChecks = (options: RAGHealthOptions = {}) => {
         "The embedding provider isn't answering, so searches by meaning fail and nothing new is indexed.",
       title: "Embedding provider",
     },
-    () =>
-      judge("embeddings", {
+    () => {
+      const result = judge("embeddings", {
         failed: "Embedding text failed",
         working: "Text is being embedded",
-      }),
+      });
+      const standInAt = standInEmbeddingAt();
+      // A store with no embedding provider embeds with letter counts, so
+      // searches by meaning return noise without anything failing.
+      if (
+        result.status === "pass" &&
+        standInAt !== undefined &&
+        now() - standInAt < windowMs
+      )
+        return verdict(
+          "warn",
+          "Text is embedded with the stand-in, which counts letters instead of reading meaning: configure an embedding provider",
+          { ...result.observed, standIn: true },
+        );
+      return result;
+    },
   );
 
   add(
