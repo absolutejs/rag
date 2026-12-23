@@ -3930,6 +3930,22 @@ export const createRAGSyncScheduler = (input: {
   manager: RAGSyncManager;
   schedules: RAGSyncSchedule[];
 }): RAGSyncScheduler => {
+  const schedules = structuredClone(input.schedules);
+  const names = new Set<string>();
+  for (const schedule of schedules) {
+    if (
+      !schedule.id.trim() ||
+      names.has(schedule.id) ||
+      !Number.isSafeInteger(schedule.intervalMs) ||
+      schedule.intervalMs < 1 ||
+      schedule.intervalMs > 2147483647 ||
+      (schedule.sourceIds &&
+        new Set(schedule.sourceIds).size !== schedule.sourceIds.length)
+    )
+      throw Error("Invalid or duplicate RAG schedule");
+    names.add(schedule.id);
+  }
+  const active = new Set<string>();
   const timers = new Map<string, ReturnType<typeof setInterval>>();
   let running = false;
   let controller = new AbortController();
@@ -3941,7 +3957,8 @@ export const createRAGSyncScheduler = (input: {
       for (const sourceId of schedule.sourceIds) {
         if (signal.aborted) return;
         const result = await input.manager.syncSource?.(sourceId, {
-          background: schedule.background, signal,
+          background: schedule.background,
+          signal,
         });
         // A source that ran and failed is recorded as itself.
         if (
@@ -3957,21 +3974,29 @@ export const createRAGSyncScheduler = (input: {
     }
 
     await input.manager.syncAllSources?.({
-      background: schedule.background, signal,
+      background: schedule.background,
+      signal,
     });
   };
 
   // Nobody awaits a scheduled run, so a rejection here would be unhandled.
-  const runSchedule = async (schedule: RAGSyncSchedule) => {
+  const runSchedule = async (
+    schedule: RAGSyncSchedule,
+    signal: AbortSignal,
+  ) => {
+    if (signal.aborted || active.has(schedule.id)) return;
+    active.add(schedule.id);
     const key = `${healthKey}:${schedule.id}`;
-    const {signal} = controller;
+
     try {
-      await runSources(schedule,signal);
+      await runSources(schedule, signal);
       if (signal.aborted) return;
       recordRAGJobSuccess("schedule", key);
     } catch (error) {
       if (signal.aborted) return;
       recordRAGJobFailure("schedule", key, error);
+    } finally {
+      active.delete(schedule.id);
     }
   };
 
@@ -3983,15 +4008,18 @@ export const createRAGSyncScheduler = (input: {
 
       controller = new AbortController();
       running = true;
-      for (const schedule of input.schedules) {
+      const { signal } = controller;
+      for (const schedule of schedules) {
+        if (signal.aborted) break;
         if (schedule.runImmediately) {
-          void runSchedule(schedule);
+          void runSchedule(schedule, signal);
         }
 
+        if (signal.aborted) break;
         timers.set(
           schedule.id,
           setInterval(() => {
-            void runSchedule(schedule);
+            void runSchedule(schedule, signal);
           }, schedule.intervalMs),
         );
       }
@@ -4006,7 +4034,7 @@ export const createRAGSyncScheduler = (input: {
       running = false;
     },
     isRunning: () => running,
-    listSchedules: () => [...input.schedules],
+    listSchedules: () => structuredClone(schedules),
   };
 };
 
@@ -4124,6 +4152,7 @@ function managedManager(options: LiveOptions): RAGSyncManager {
   const run = async (
     source: RAGSyncSourceDefinition,
     opts?: RAGSyncRunOptions,
+    managed?: ScheduleGuard,
   ): Promise<RAGSyncSourceRecord> => {
     const cp = checkpoints.get(source.id)!;
     const retries = source.retryAttempts ?? options.retryAttempts ?? 0;
@@ -4144,15 +4173,25 @@ function managedManager(options: LiveOptions): RAGSyncManager {
       )
         throw Error();
       const state = await inspect(source);
-      if (opts?.expectedRevision !== undefined && state.revision !== opts.expectedRevision) return failed("Stale sync job");
+      if (
+        opts?.expectedRevision !== undefined &&
+        state.revision !== opts.expectedRevision
+      )
+        return failed("Stale sync job");
       if (state.pending) return held(state.accepted, state.pending.id);
       if (state.accepted.status === "disabled") throw Error();
       const { signal } = opts ?? {};
       const started = Date.now();
       const begin = async (revision: number) => {
         signal?.throwIfAborted();
-        return (await cp.begin(revision, { source: source.id, started }))
-          .pending!.id;
+        await managed?.authorize();
+        return (
+          await cp.begin(revision, {
+            source: source.id,
+            started,
+            scheduleReceipt: managed && stamp(managed.job),
+          })
+        ).pending!.id;
       };
       const initial = await begin(state.revision);
       const execute = async () => {
@@ -4167,6 +4206,7 @@ function managedManager(options: LiveOptions): RAGSyncManager {
                 if (!active) throw Error();
                 signal?.throwIfAborted();
                 await cp.guard(current, step);
+                await managed?.authorize();
                 signal?.throwIfAborted();
                 if (!active) throw Error();
               } catch {
@@ -4240,6 +4280,7 @@ function managedManager(options: LiveOptions): RAGSyncManager {
                 ...state.accepted.metadata,
                 ...result.metadata,
               },
+              scheduleReceipt: managed && stamp(managed.job),
               status: "completed",
               retryAttempts: retries,
               consecutiveFailures: 0,
@@ -4272,7 +4313,7 @@ function managedManager(options: LiveOptions): RAGSyncManager {
       return failed("Source checkpoint unavailable or busy");
     }
   };
-  return {
+  const manager: RAGSyncManager = {
     listSyncSources: async () =>
       Promise.all(
         [...sources.values()].map(async (source) => {
@@ -4311,4 +4352,169 @@ function managedManager(options: LiveOptions): RAGSyncManager {
       };
     },
   };
+  managers.set(manager, {
+    checkpoints,
+    run: (id, opts, guard) => run(sources.get(id)!, opts, guard),
+  });
+  return manager;
+}
+
+type RAGSlot = {
+  tenant: string;
+  id: string;
+  configuration: string;
+  generation: number;
+  key: string;
+  due: number;
+  expires: number;
+};
+export type RAGScheduleJob = RAGSlot & { input: string };
+type ScheduleGuard = { job: RAGScheduleJob; authorize: () => Promise<void> };
+const managers = new WeakMap<
+  RAGSyncManager,
+  {
+    checkpoints: Map<string, RecordCheckpoint>;
+    run: (
+      id: string,
+      opts: RAGSyncRunOptions,
+      guard: ScheduleGuard,
+    ) => Promise<RAGSyncSourceRecord>;
+  }
+>();
+function stamp(o: RAGScheduleJob) {
+  return JSON.stringify([
+    o.tenant,
+    o.id,
+    o.configuration,
+    o.generation,
+    o.key,
+    o.due,
+    o.expires,
+    o.input,
+  ]);
+}
+/** Queue owns the occurrence. Only a committed matching source record closes it. */
+export function createManagedRAGTask(options: {
+  manager: RAGSyncManager;
+  sourceId: string;
+  id: string;
+  configuration: string;
+  tenant: string;
+  handoff?: {
+    enqueue: (job: RAGScheduleJob) => Promise<void>;
+    authorizeJob: (job: RAGScheduleJob) => Promise<boolean>;
+    now?: () => number;
+  };
+}) {
+  const { manager, tenant, sourceId, id, configuration, handoff } = options;
+  const binding = managers.get(manager);
+  const cp = binding?.checkpoints.get(sourceId);
+  if (
+    !binding ||
+    !cp ||
+    !id?.trim() ||
+    cp.scope.tenant !== tenant ||
+    cp.scope.configuration !== configuration ||
+    (handoff &&
+      (typeof handoff.enqueue !== "function" ||
+        typeof handoff.authorizeJob !== "function"))
+  )
+    throw Error("Invalid RAG schedule binding");
+  const { account, target } = cp.scope;
+  const input = (revision: number) =>
+    JSON.stringify([sourceId, account, target, revision]);
+  function check(slot: RAGSlot) {
+    if (
+      slot.tenant !== tenant ||
+      slot.id !== id ||
+      slot.configuration !== configuration ||
+      !slot.key?.trim() ||
+      !Number.isSafeInteger(slot.generation) ||
+      slot.generation < 1 ||
+      !Number.isSafeInteger(slot.due) ||
+      !Number.isSafeInteger(slot.expires) ||
+      slot.expires <= slot.due
+    )
+      throw Error("Invalid RAG occurrence");
+  }
+  function revision(job: RAGScheduleJob) {
+    check(job);
+    const r = JSON.parse(job.input)[3];
+    if (!Number.isSafeInteger(r) || r < 1 || input(r) !== job.input)
+      throw Error("Invalid RAG job");
+    return r as number;
+  }
+  const lookup = async (job: RAGScheduleJob) => {
+    const expected = revision(job);
+    const row = await cp.read();
+    return row.revision > expected &&
+      row.accepted.id === sourceId &&
+      row.accepted.status === "completed" &&
+      row.accepted.scheduleReceipt === stamp(job)
+      ? ("complete" as const)
+      : ("unknown" as const);
+  };
+  const consume = async (
+    job: RAGScheduleJob,
+    authorize: () => Promise<void>,
+    signal?: AbortSignal,
+  ) => {
+    const expectedRevision = revision(job);
+    await authorize();
+    if ((await lookup(job)) === "complete") return;
+    const result = await binding.run(
+      sourceId,
+      { background: false, expectedRevision, signal },
+      { job, authorize },
+    );
+    if (result.status !== "completed" || (await lookup(job)) !== "complete")
+      throw Error("RAG checkpoint requires verification");
+  };
+  return Object.freeze({
+    prepare: async (slot: RAGSlot) => {
+      check(slot);
+      const row = await cp.read();
+      if (
+        row.pending ||
+        row.accepted.id !== sourceId ||
+        row.accepted.status === "disabled"
+      )
+        throw Error("Source unavailable");
+      return input(row.revision);
+    },
+    execute: async (
+      dispatch: RAGScheduleJob & {
+        signal: AbortSignal;
+        authorize: () => Promise<void>;
+      },
+    ) => {
+      const { authorize, signal, ...job } = dispatch;
+      revision(job);
+      signal.throwIfAborted();
+      if (!handoff) return consume(job, authorize, signal);
+      await authorize();
+      signal.throwIfAborted();
+      await handoff.enqueue(structuredClone(job));
+      if ((await lookup(job)) !== "complete")
+        throw Error("Awaiting source checkpoint");
+    },
+    processJob: async (raw: RAGScheduleJob, signal?: AbortSignal) => {
+      if (!handoff) throw Error("No queue handoff");
+      const job = structuredClone(raw);
+      await consume(
+        job,
+        async () => {
+          signal?.throwIfAborted();
+          if ((await handoff.authorizeJob(structuredClone(job))) !== true)
+            throw Error("Unverified RAG job");
+          const now = handoff.now?.() ?? Date.now();
+          if (!Number.isSafeInteger(now) || now < job.due || now >= job.expires)
+            throw Error("Inactive RAG job");
+          signal?.throwIfAborted();
+        },
+        signal,
+      );
+    },
+    lookup,
+  });
 }

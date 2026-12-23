@@ -1576,6 +1576,7 @@ export type RAGSyncSourceDiagnostics = {
 };
 
 export type RAGSyncSourceRecord = {
+  scheduleReceipt?: string;
   pendingAttemptId?: string;
   id: string;
   label: string;

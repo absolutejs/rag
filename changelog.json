@@ -6,6 +6,29 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Bind managed schedules to the original source revision and verified checkpoint receipt, support separate queue handoff and isolate local timers",
+					"symbols": [
+						"createManagedRAGTask",
+						"RAGScheduleJob",
+						"RAGSyncSourceRecord",
+						"createRAGSyncScheduler"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "The generated webIndexPlugin activation body type lists the same fields in a different order. The call contract is unchanged",
+					"symbols": [
+						"webIndexPlugin"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.40.1"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Require Sync 4.5 across RAG, scoped durable source claims and reviewed migration for live sync. Recheck access before pages, index operations and checkpoint commits",
 					"symbols": [
 						"runRAGSourceJob",

@@ -1,3 +1,8 @@
+import {
+  createManagedRAGTask,
+  createRAGSyncScheduler,
+  type RAGScheduleJob,
+} from "../src/index";
 import { runRAGSourceJob } from "../src/index";
 import { SQL } from "bun";
 import {
@@ -277,5 +282,116 @@ test("lost queue acknowledgement cannot repeat a completed revision", async () =
   await expect(runRAGSourceJob(f.manager(), "s", revision)).rejects.toThrow(
     "Stale",
   );
+  expect(calls).toBe(1);
+});
+
+const slot = {
+  tenant: "t",
+  id: "timer",
+  configuration: "v1",
+  generation: 1,
+  key: "one",
+  due: 100,
+  expires: 200,
+};
+const dispatch = {
+  ...slot,
+  signal: new AbortController().signal,
+  authorize: async () => {},
+};
+test("a managed occurrence requires an exact committed checkpoint and reuses its receipt", async () => {
+  let calls = 0;
+  const f = await fixture(() => {
+    calls++;
+    return {};
+  });
+  const task = createManagedRAGTask({
+    ...slot,
+    sourceId: "s",
+    manager: f.manager(),
+  });
+  const input = await task.prepare(slot);
+  const o = { ...dispatch, input };
+  expect(await task.lookup(o)).toBe("unknown");
+  f.control.loss = "after";
+  await task.execute(o);
+  await task.execute(o);
+  expect(calls).toBe(1);
+  expect(await task.lookup(o)).toBe("complete");
+  expect(await task.lookup({ ...o, key: "changed" })).toBe("unknown");
+  await expect(task.execute({ ...o, tenant: "other" })).rejects.toThrow();
+  await expect(task.execute({ ...o, key: "different" })).rejects.toThrow();
+  expect(calls).toBe(1);
+});
+test("queue handoff is held until the verified worker finishes and rechecks live permission", async () => {
+  let calls = 0,
+    allowed = false;
+  const jobs: RAGScheduleJob[] = [];
+  const f = await fixture(() => {
+    calls++;
+    return {};
+  });
+  const task = createManagedRAGTask({
+    ...slot,
+    sourceId: "s",
+    manager: f.manager(),
+    handoff: {
+      enqueue: async (job) => {
+        jobs.push(job);
+      },
+      authorizeJob: async (job) => allowed && job.key === slot.key,
+      now: () => 150,
+    },
+  });
+  const input = await task.prepare(slot);
+  await expect(task.execute({ ...dispatch, input })).rejects.toThrow(
+    "Awaiting",
+  );
+  const job = jobs[0]!;
+  expect(await task.lookup(job)).toBe("unknown");
+  await expect(task.processJob(job)).rejects.toThrow();
+  expect(calls).toBe(0);
+  allowed = true;
+  await task.processJob(job);
+  await task.processJob(job);
+  expect(calls).toBe(1);
+  expect(await task.lookup(job)).toBe("complete");
+});
+test("managed schedule cannot advance when source completion is uncertain", async () => {
+  const f = await fixture(() => ({}));
+  f.control.loss = "before";
+  const task = createManagedRAGTask({
+    ...slot,
+    sourceId: "s",
+    manager: f.manager(),
+  });
+  const o = { ...dispatch, input: await task.prepare(slot) };
+  await expect(task.execute(o)).rejects.toThrow();
+  expect(await task.lookup(o)).toBe("unknown");
+  await expect(task.prepare(slot)).rejects.toThrow();
+});
+test("local scheduler rejects duplicate timers and skips overlapping starts", async () => {
+  const one = { id: "a", intervalMs: 5, runImmediately: true };
+  let calls = 0;
+  const gate = Promise.withResolvers<void>();
+  const manager = {
+    syncAllSources: async () => {
+      calls++;
+      await gate.promise;
+    },
+  };
+  expect(() =>
+    createRAGSyncScheduler({ manager, schedules: [one, one] }),
+  ).toThrow();
+  const scheduler = createRAGSyncScheduler({ manager, schedules: [one] });
+  try {
+    await scheduler.start();
+    await Bun.sleep(22);
+    expect(calls).toBe(1);
+  } finally {
+    scheduler.stop();
+    gate.resolve();
+  }
+  await Bun.sleep(12);
   expect(calls).toBe(1);
 });

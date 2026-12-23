@@ -327,6 +327,8 @@ export {
   resolveRAGSyncConflictResolutions,
   createRAGStorageSyncSource,
   adoptRAGSyncSource,
+  createManagedRAGTask,
+  type RAGScheduleJob,
   createRAGSyncManager,
   createRAGSyncScheduler,
   createRAGUrlSyncSource,

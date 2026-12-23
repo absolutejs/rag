@@ -468,3 +468,29 @@ with no live providers or external effects.
   revision on redelivery. Reconcile stale jobs against the ledger before
   issuing a new job. Direct syncSource calls without expectedRevision request
   a new run.
+
+## Managed scheduling in 0.40.1
+
+Use createManagedRAGTask with Queue 0.14.1 createManagedScheduler. Supply
+a live createRAGSyncManager, sourceId, tenant, schedule id and configuration
+matching the checkpoint scope. Use opaque identifiers. Each scheduled task
+prepares the original source revision before dispatch. The accepted source
+record must contain the exact scheduleReceipt before Queue can close the
+occurrence. Include that field in checkpoint validators and preserve it
+during review. Never infer completion from a higher revision alone.
+
+The default path runs inline. For a separate worker provide handoff.enqueue
+and handoff.authorizeJob. Persist the exact job and deduplicate by occurrence
+key. A successful enqueue is still pending until the worker calls
+task.processJob(job, signal) and Queue verifies the source record. In
+authorizeJob re-read the authoritative schedule. Match tenant, id, generation,
+configuration, key, due, expires and input against the active started or held
+occurrence. Require enabled, unexpired, uncancelled work and live permission.
+Treat an unavailable or superseded receipt as unknown and reconcile before
+scheduling more work. A job queue acknowledgement alone cannot authorize work.
+
+Stop legacy timers and reconcile pending work before cutover. Local
+createRAGSyncScheduler rejects duplicate IDs and suppresses overlapping
+timer callbacks inside a scheduler. A background callback can return before
+its work ends. Local timers and createRAGSourceSchedule provide no ownership
+across replicas. Use the managed task for that guarantee.
