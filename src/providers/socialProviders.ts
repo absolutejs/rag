@@ -1,7 +1,5 @@
-import type {
-  RAGConnectorItem,
-  RAGConnectorRuntime,
-} from "../../types/engine";
+import { requireScopedResolver } from "@absolutejs/linked-providers";
+import type { RAGConnectorItem, RAGConnectorRuntime } from "../../types/engine";
 
 const defaultFetch = Object.assign(
   (...args: Parameters<typeof fetch>) => fetch(...args),
@@ -34,15 +32,6 @@ type GraphListResponse<T> = {
   paging?: GraphPaging;
 };
 
-type GraphErrorBody = {
-  error?: {
-    code?: number;
-    message?: string;
-    type?: string;
-    error_subcode?: number;
-  };
-};
-
 type FacebookPost = {
   id?: string;
   message?: string;
@@ -68,22 +57,6 @@ type InstagramMedia = {
   username?: string;
 };
 
-const toErrorMessage = async (response: Response, label: string) => {
-  let detailMessage: string | undefined;
-
-  try {
-    const body = (await response.clone().json()) as GraphErrorBody;
-    detailMessage = body.error?.message;
-  } catch {
-    const text = await response.clone().text();
-    detailMessage = text.trim().length > 0 ? text.trim() : undefined;
-  }
-
-  return new Error(
-    `${label}: ${response.status} ${response.statusText}${detailMessage ? ` (${detailMessage})` : ""}`,
-  );
-};
-
 const fetchGraphList = async <T>(input: {
   accessToken: string;
   after?: string;
@@ -96,16 +69,26 @@ const fetchGraphList = async <T>(input: {
 }) => {
   const fetchImpl = input.fetch ?? defaultFetch;
   const url = new URL(`${input.baseUrl ?? META_GRAPH_BASE_URL}${input.path}`);
-  url.searchParams.set("access_token", input.accessToken);
+  if (
+    url.origin !== new URL(META_GRAPH_BASE_URL).origin ||
+    url.username ||
+    url.password ||
+    url.searchParams.has("access_token")
+  )
+    throw Error("Invalid Meta API origin");
   url.searchParams.set("fields", input.fields.join(","));
   url.searchParams.set("limit", String(input.limit ?? DEFAULT_META_PAGE_SIZE));
   if (typeof input.after === "string" && input.after.length > 0) {
     url.searchParams.set("after", input.after);
   }
 
-  const response = await fetchImpl(url);
+  const response = await fetchImpl(url, {
+    redirect: "error",
+    headers: { Authorization: "Bearer " + input.accessToken },
+  });
   if (!response.ok) {
-    throw await toErrorMessage(response, input.label);
+    await response.body?.cancel().catch(() => undefined);
+    throw Error(input.label + " failed (" + response.status + ")");
   }
 
   return (await response.json()) as GraphListResponse<T>;
@@ -209,12 +192,11 @@ export const createRAGFacebookPageConnector = (input?: {
   provider: "facebook",
   requiredScopes: () => FACEBOOK_PAGE_READ_SCOPES,
   sync: async ({ checkpoint, credential, resolver }) => {
+    requireScopedResolver(resolver);
     const lease = await resolver.getAccessToken(credential, {
       requiredScopes: FACEBOOK_PAGE_READ_SCOPES,
     });
-    const pageAccessToken =
-      getCredentialMetadataString(credential.metadata, "pageAccessToken") ??
-      lease.accessToken;
+    const pageAccessToken = lease.accessToken;
     const response = await fetchGraphList<FacebookPost>({
       accessToken: pageAccessToken,
       after: getCheckpointAfter(checkpoint),
@@ -258,14 +240,11 @@ export const createRAGInstagramBusinessConnector = (input?: {
   provider: "instagram",
   requiredScopes: () => INSTAGRAM_BUSINESS_READ_SCOPES,
   sync: async ({ checkpoint, credential, resolver }) => {
+    requireScopedResolver(resolver);
     const lease = await resolver.getAccessToken(credential, {
       requiredScopes: INSTAGRAM_BUSINESS_READ_SCOPES,
     });
-    const accessToken =
-      getCredentialMetadataString(
-        credential.metadata,
-        "parentPageAccessToken",
-      ) ?? lease.accessToken;
+    const accessToken = lease.accessToken;
     const response = await fetchGraphList<InstagramMedia>({
       accessToken,
       after: getCheckpointAfter(checkpoint),

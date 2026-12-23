@@ -1,3 +1,4 @@
+import {requireScopedResolver} from "@absolutejs/linked-providers";
 import {mapDocumentURLs,requireDocumentReader,documentSource} from "../ingestion/documentLoader";
 import {readURLDocument} from "../ingestion/loaders";
 import { createDiscoveryTransport, type DiscoveryFetch } from "./discoveryTransport";
@@ -3421,6 +3422,7 @@ export const createRAGLinkedConnectorSyncSource = (
     const requiredScopes =
       options.requiredScopes ??
       options.runtime.requiredScopes({ mode: "read" });
+    requireScopedResolver(options.resolver);
     const credential = await options.resolver.resolveCredential({
       bindingId: options.bindingId,
       connectorProvider: options.runtime.provider,

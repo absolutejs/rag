@@ -60,12 +60,18 @@ const createMockFetchMap = (
 
 const fixtureResource: typeof fetchPublicWebResource = async (url) => {
   let response: Response;
-  try { response = await fetch(url); }
-  catch (error) {
+  try {
+    response = await fetch(url);
+  } catch (error) {
     if (new URL(url).pathname !== "/robots.txt") throw error;
     response = new Response("", { status: 404 });
   }
-  return { url, status: response.status, headers: Object.fromEntries(response.headers), body: new Uint8Array(await response.arrayBuffer()) };
+  return {
+    url,
+    status: response.status,
+    headers: Object.fromEntries(response.headers),
+    body: new Uint8Array(await response.arrayBuffer()),
+  };
 };
 
 describe("RAG sync helpers", () => {
@@ -312,7 +318,8 @@ describe("RAG sync helpers", () => {
                 syncSourceId: "docs-folder",
               },
               source: "guide.md",
-              title: "guide-md-dc0dbe13416a77d17f112b7668fb77ba60dc51e684d2cc20e8850df204e53846",
+              title:
+                "guide-md-dc0dbe13416a77d17f112b7668fb77ba60dc51e684d2cc20e8850df204e53846",
             },
             {
               id: "stale-md",
@@ -342,7 +349,9 @@ describe("RAG sync helpers", () => {
           id: "docs-folder",
           reconciliation: {
             refreshMode: "targeted",
-            refreshedDocumentIds: ["guide-md-dc0dbe13416a77d17f112b7668fb77ba60dc51e684d2cc20e8850df204e53846"],
+            refreshedDocumentIds: [
+              "guide-md-dc0dbe13416a77d17f112b7668fb77ba60dc51e684d2cc20e8850df204e53846",
+            ],
             refreshedSyncKeys: ["guide.md"],
             staleDocumentIds: ["stale-md"],
             staleSyncKeys: ["stale.md"],
@@ -390,7 +399,9 @@ describe("RAG sync helpers", () => {
           id: "docs-folder",
           reconciliation: {
             refreshMode: "targeted",
-            refreshedDocumentIds: ["guide-md-dc0dbe13416a77d17f112b7668fb77ba60dc51e684d2cc20e8850df204e53846"],
+            refreshedDocumentIds: [
+              "guide-md-dc0dbe13416a77d17f112b7668fb77ba60dc51e684d2cc20e8850df204e53846",
+            ],
             refreshedSyncKeys: ["guide.md"],
             staleDocumentIds: [],
             staleSyncKeys: [],
@@ -427,8 +438,8 @@ describe("RAG sync helpers", () => {
             format: syncDocument.format,
             id: syncDocument.id,
             metadata: Object.fromEntries(
-              Object.entries(syncDocument.metadata ?? {}).sort(([left], [right]) =>
-                left.localeCompare(right),
+              Object.entries(syncDocument.metadata ?? {}).sort(
+                ([left], [right]) => left.localeCompare(right),
               ),
             ),
             source: syncDocument.source,
@@ -568,7 +579,9 @@ describe("RAG sync helpers", () => {
       expect(hits[0]?.metadata?.syncLineageId).toBe(previousLineageId);
       expect(hits[0]?.metadata?.syncVersionNumber).toBe(3);
       expect(hits[0]?.metadata?.syncPreviousVersionId).toBe(previousVersionId);
-      expect(hits[0]?.metadata?.syncPreviousDocumentId).toBe("guide-md-dc0dbe13416a77d17f112b7668fb77ba60dc51e684d2cc20e8850df204e53846");
+      expect(hits[0]?.metadata?.syncPreviousDocumentId).toBe(
+        "guide-md-dc0dbe13416a77d17f112b7668fb77ba60dc51e684d2cc20e8850df204e53846",
+      );
       expect(hits[0]?.metadata?.syncVersionId).not.toBe(previousVersionId);
       expect(hits[0]?.metadata?.syncIsLatestVersion).toBe(true);
     } finally {
@@ -3256,6 +3269,7 @@ describe("RAG sync helpers", () => {
           label: "Facebook Page",
           ownerRef: "FACEBOOK|user-1",
           resolver: {
+            mode: "synthetic" as const,
             getAccessToken: async () => ({
               accessToken: "token",
               grantedScopes: ["pages_show_list", "pages_read_engagement"],

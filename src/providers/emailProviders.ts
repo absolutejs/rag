@@ -1,3 +1,4 @@
+import { requireScopedResolver } from "@absolutejs/linked-providers";
 import { createGmailMailboxReader as createRAGGmailEmailSyncClient } from "@absolutejs/email/mailbox";
 export { createRAGGmailEmailSyncClient };
 export {
@@ -76,6 +77,7 @@ export const createRAGLinkedGmailEmailSyncClient = (
           provider: "gmail",
           authorize: config.authorize,
           lease: async (request) => {
+            requireScopedResolver(config.resolver, config.tenant);
             const current = await config.resolver.resolveCredential({
               bindingId: config.bindingId,
               connectorProvider: "gmail",

@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Require scoped linked accounts for Gmail, contacts, social imports and connector sync",
+					"symbols": [
+						"createRAGLinkedGmailEmailSyncClient",
+						"createRAGLinkedConnectorSyncSource"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.39.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "breaking",
 					"summary": "Require scoped Email 0.15 leases for live mailbox readers.",
 					"migration": {

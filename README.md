@@ -426,3 +426,9 @@ Direct clients remain under the host Billing hook with a 24 MB file cap, 1 MiB J
 ## Email migration in 0.38
 
 Live Gmail, Graph and IMAP readers take access from Email 0.15. Remove raw passwords and tokens. Bind tenant, mailbox and provider to a trusted broker that issues fresh expiring leases and checks the exact target before each provider request. Linked Gmail requires tenant, authorize, ownerRef and either bindingId or externalAccountId. Return expiresAt in epoch milliseconds and grantedScopes on every lease. Reauthorize every page and attachment. Errors report a sanitized category. IMAP raw search expressions are retired. Reconcile old cursors offline before reindexing. Keep durable mailbox acceptance separate from indexing and use a transactional outbox when connecting the two.
+
+## Migrating linked accounts
+
+Supply a trusted ScopedLinkedResolver from @absolutejs/linked-providers 0.1 for each tenant, owner, grant, binding, external account and purpose. Set exact scopes and a lease ceiling longer than the requested minimum validity. Recheck permissions on every lease. Stop old workers and adopt existing accounts offline through reviewLinkedAccount. Reauthorize any uncertain account. Pending rotations require reviewed recovery. Only offline test doubles may specify mode "synthetic".
+
+Meta connectors require the broker to lease the page token. Credential metadata no longer supplies tokens. Meta and Google People calls require their official HTTPS origin and reject redirects.

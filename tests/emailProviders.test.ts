@@ -225,6 +225,7 @@ describe("RAG email provider adapters", () => {
       }),
       ownerRef: credential.ownerRef,
       resolver: {
+        mode: "synthetic" as const,
         getAccessToken: async (resolvedCredential, input) => {
           accessInputs.push({ input, resolvedCredential });
           return {
@@ -285,6 +286,7 @@ describe("RAG email provider adapters", () => {
       externalAccountId: credential.externalAccountId,
       ownerRef: credential.ownerRef,
       resolver: {
+        mode: "synthetic" as const,
         getAccessToken: async () => {
           throw new Error("401 private");
         },
@@ -354,6 +356,7 @@ describe("RAG email provider adapters", () => {
       }),
       ownerRef: credential.ownerRef,
       resolver: {
+        mode: "synthetic" as const,
         getAccessToken: async () => ({
           accessToken: "linked-token",
           expiresAt: Date.now() + 60000,
@@ -427,6 +430,7 @@ describe("RAG email provider adapters", () => {
       }),
       ownerRef: credential.ownerRef,
       resolver: {
+        mode: "synthetic" as const,
         getAccessToken: async () => ({
           accessToken: "linked-token",
           expiresAt: Date.now() + 60000,
@@ -563,6 +567,7 @@ it("stops before fetching a Gmail message when its linked lease is revoked", asy
     authorize: async () => leases === 1,
     resolver: {
       resolveCredential: async () => credential,
+      mode: "synthetic" as const,
       getAccessToken: async () => {
         leases++;
         return {

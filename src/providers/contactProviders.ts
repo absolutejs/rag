@@ -1,7 +1,5 @@
-import type {
-  RAGConnectorItem,
-  RAGConnectorRuntime,
-} from "../../types/engine";
+import { requireScopedResolver } from "@absolutejs/linked-providers";
+import type { RAGConnectorItem, RAGConnectorRuntime } from "../../types/engine";
 
 const defaultFetch = Object.assign(
   (...args: Parameters<typeof fetch>) => fetch(...args),
@@ -212,6 +210,7 @@ export const createRAGGoogleContactsConnector = (input?: {
   provider: "google_contacts",
   requiredScopes: () => GOOGLE_CONTACTS_READ_SCOPES,
   sync: async ({ checkpoint, credential, resolver }) => {
+    requireScopedResolver(resolver);
     const lease = await resolver.getAccessToken(credential, {
       requiredScopes: GOOGLE_CONTACTS_READ_SCOPES,
     });
@@ -242,7 +241,15 @@ export const createRAGGoogleContactsConnector = (input?: {
       url.searchParams.set("pageToken", pageToken);
     }
 
+    if (
+      url.origin !== new URL(GOOGLE_PEOPLE_BASE_URL).origin ||
+      url.username ||
+      url.password ||
+      url.searchParams.has("access_token")
+    )
+      throw Error("Invalid People API origin");
     const response = await fetchImpl(url, {
+      redirect: "error",
       headers: {
         Authorization: `Bearer ${lease.accessToken}`,
       },

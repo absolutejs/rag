@@ -57,6 +57,7 @@ describe("RAG contact provider adapters", () => {
         scopes: ["https://www.googleapis.com/auth/contacts.readonly"],
       },
       resolver: {
+        mode: "synthetic" as const,
         getAccessToken: async () => ({
           accessToken: "contacts-token",
           grantedScopes: ["https://www.googleapis.com/auth/contacts.readonly"],

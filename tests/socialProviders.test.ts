@@ -8,8 +8,14 @@ const createFetch = (
   handler: (url: string) => Response | Promise<Response>,
 ): typeof fetch =>
   Object.assign(
-    (input: RequestInfo | URL) =>
-      handler(String(input)) as ReturnType<typeof fetch>,
+    (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get("authorization")).toBe(
+        "Bearer user-token",
+      );
+      expect(String(input)).not.toContain("token");
+      expect(init?.redirect).toBe("error");
+      return handler(String(input)) as ReturnType<typeof fetch>;
+    },
     { preconnect: fetch.preconnect },
   ) as typeof fetch;
 
@@ -57,6 +63,7 @@ describe("RAG social provider adapters", () => {
         scopes: ["pages_show_list", "pages_read_engagement"],
       },
       resolver: {
+        mode: "synthetic" as const,
         getAccessToken: async () => ({
           accessToken: "user-token",
           grantedScopes: ["pages_show_list", "pages_read_engagement"],
@@ -128,6 +135,7 @@ describe("RAG social provider adapters", () => {
         scopes: ["pages_show_list", "instagram_basic"],
       },
       resolver: {
+        mode: "synthetic" as const,
         getAccessToken: async () => ({
           accessToken: "user-token",
           grantedScopes: ["pages_show_list", "instagram_basic"],
