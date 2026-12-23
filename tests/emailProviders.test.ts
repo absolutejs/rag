@@ -5,6 +5,19 @@ import {
   createRAGLinkedGmailEmailSyncClient,
 } from "../src/providers/emailProviders";
 
+const fixture = (
+  provider: "gmail" | "microsoft",
+): import("@absolutejs/email").EmailAccess => ({
+  tenant: "tenant",
+  mailbox: "mailbox",
+  provider,
+  authorize: async () => true,
+  lease: async (request) => ({
+    ...request,
+    expiresAt: Date.now() + 60000,
+    secret: "token",
+  }),
+});
 const createFetch = (
   handler: (url: string) => Response | Promise<Response>,
 ): typeof fetch =>
@@ -17,7 +30,7 @@ const createFetch = (
 describe("RAG email provider adapters", () => {
   it("maps Gmail messages and attachments into email sync messages", async () => {
     const client = createRAGGmailEmailSyncClient({
-      accessToken: "token",
+      access: fixture("gmail"),
       fetch: createFetch((url) => {
         if (url.includes("/messages?")) {
           return new Response(
@@ -97,7 +110,7 @@ describe("RAG email provider adapters", () => {
     let getCalls = 0;
 
     const client = createRAGGmailEmailSyncClient({
-      accessToken: "token",
+      access: fixture("gmail"),
       fetch: createFetch((url) => {
         if (url.includes("/messages?")) {
           listCalls += 1;
@@ -165,6 +178,9 @@ describe("RAG email provider adapters", () => {
     };
 
     const client = createRAGLinkedGmailEmailSyncClient({
+      tenant: "tenant",
+      authorize: async () => true,
+      externalAccountId: credential.externalAccountId,
       bindingId: credential.bindingId,
       fetch: createFetch((url) => {
         if (url.includes("/messages?")) {
@@ -213,6 +229,7 @@ describe("RAG email provider adapters", () => {
           accessInputs.push({ input, resolvedCredential });
           return {
             accessToken: "linked-token",
+            expiresAt: Date.now() + 60000,
             grantedScopes: credential.scopes,
           };
         },
@@ -231,7 +248,7 @@ describe("RAG email provider adapters", () => {
       bodyText: "Linked Gmail sync should resolve durable credentials.",
       subject: "Linked Gmail workflow",
     });
-    expect(resolveInputs).toHaveLength(1);
+    expect(resolveInputs).toHaveLength(2);
     expect(resolveInputs[0]).toMatchObject({
       bindingId: credential.bindingId,
       connectorProvider: "gmail",
@@ -239,7 +256,7 @@ describe("RAG email provider adapters", () => {
       purpose: "background_sync",
       requiredScopes: ["https://www.googleapis.com/auth/gmail.readonly"],
     });
-    expect(accessInputs).toHaveLength(1);
+    expect(accessInputs).toHaveLength(2);
     expect(accessInputs[0]).toMatchObject({
       input: {
         requiredScopes: ["https://www.googleapis.com/auth/gmail.readonly"],
@@ -263,10 +280,13 @@ describe("RAG email provider adapters", () => {
     };
 
     const client = createRAGLinkedGmailEmailSyncClient({
+      tenant: "tenant",
+      authorize: async () => true,
+      externalAccountId: credential.externalAccountId,
       ownerRef: credential.ownerRef,
       resolver: {
         getAccessToken: async () => {
-          throw new Error("401 expired linked Gmail token");
+          throw new Error("401 private");
         },
         listBindings: async () => [],
         reportFailure: async (resolvedCredential, report) => {
@@ -277,13 +297,13 @@ describe("RAG email provider adapters", () => {
     });
 
     await expect(client.listMessages()).rejects.toThrow(
-      "401 expired linked Gmail token",
+      "Linked Gmail read failed (unauthorized)",
     );
     expect(failureReports).toEqual([
       {
         report: {
           code: "unauthorized",
-          message: "401 expired linked Gmail token",
+          message: "Linked Gmail read failed (unauthorized)",
         },
         resolvedCredential: credential,
       },
@@ -305,6 +325,9 @@ describe("RAG email provider adapters", () => {
     };
 
     const client = createRAGLinkedGmailEmailSyncClient({
+      tenant: "tenant",
+      authorize: async () => true,
+      externalAccountId: credential.externalAccountId,
       fetch: createFetch((url) => {
         if (url.includes("/messages?")) {
           return new Response(
@@ -333,6 +356,7 @@ describe("RAG email provider adapters", () => {
       resolver: {
         getAccessToken: async () => ({
           accessToken: "linked-token",
+          expiresAt: Date.now() + 60000,
           grantedScopes: credential.scopes,
         }),
         listBindings: async () => [],
@@ -343,13 +367,12 @@ describe("RAG email provider adapters", () => {
       },
     });
 
-    await expect(client.listMessages()).rejects.toThrow("accessNotConfigured");
+    await expect(client.listMessages()).rejects.toThrow("provider_error");
     expect(failureReports).toEqual([
       {
         report: {
           code: "provider_error",
-          message:
-            "Gmail list failed: 403 Forbidden (accessNotConfigured | Gmail API has not been used in project 123 before or it is disabled.)",
+          message: "Linked Gmail read failed (provider_error)",
         },
         resolvedCredential: credential,
       },
@@ -372,6 +395,9 @@ describe("RAG email provider adapters", () => {
 
     let listCalls = 0;
     const client = createRAGLinkedGmailEmailSyncClient({
+      tenant: "tenant",
+      authorize: async () => true,
+      externalAccountId: credential.externalAccountId,
       fetch: createFetch((url) => {
         if (url.includes("/messages?")) {
           listCalls += 1;
@@ -403,6 +429,7 @@ describe("RAG email provider adapters", () => {
       resolver: {
         getAccessToken: async () => ({
           accessToken: "linked-token",
+          expiresAt: Date.now() + 60000,
           grantedScopes: credential.scopes,
         }),
         listBindings: async () => [],
@@ -413,16 +440,13 @@ describe("RAG email provider adapters", () => {
       },
     });
 
-    await expect(client.listMessages()).rejects.toThrow(
-      "429 Too Many Requests",
-    );
+    await expect(client.listMessages()).rejects.toThrow("rate_limited");
     expect(listCalls).toBe(3);
     expect(failureReports).toEqual([
       {
         report: {
           code: "rate_limited",
-          message:
-            "Gmail list failed: 429 Too Many Requests (rateLimitExceeded | Quota exceeded for quota metric.)",
+          message: "Linked Gmail read failed (rate_limited)",
         },
         resolvedCredential: credential,
       },
@@ -431,7 +455,7 @@ describe("RAG email provider adapters", () => {
 
   it("maps Graph messages and file attachments into email sync messages", async () => {
     const client = createRAGGraphEmailSyncClient({
-      accessToken: "token",
+      access: fixture("microsoft"),
       fetch: createFetch((url) => {
         if (url.endsWith("/attachments")) {
           return new Response(
@@ -497,22 +521,65 @@ describe("RAG email provider adapters", () => {
 
   it("includes Microsoft Graph error details on message list failures", async () => {
     const client = createRAGGraphEmailSyncClient({
-      accessToken: "token",
-      fetch: createFetch(() =>
-        new Response(
-          JSON.stringify({
-            error: {
-              code: "ErrorAccessDenied",
-              message: "Access is denied. Check mailbox permissions.",
-            },
-          }),
-          { status: 403, statusText: "Forbidden" },
-        ),
+      access: fixture("microsoft"),
+      fetch: createFetch(
+        () =>
+          new Response(
+            JSON.stringify({
+              error: {
+                code: "ErrorAccessDenied",
+                message: "Access is denied. Check mailbox permissions.",
+              },
+            }),
+            { status: 403, statusText: "Forbidden" },
+          ),
       ),
     });
 
     await expect(client.listMessages()).rejects.toThrow(
-      /ErrorAccessDenied.*Check mailbox permissions/,
+      /Graph message list failed/,
     );
   });
+});
+
+it("stops before fetching a Gmail message when its linked lease is revoked", async () => {
+  const credential = {
+    authProviderKey: "google",
+    bindingId: "binding",
+    connectorProvider: "gmail",
+    externalAccountId: "mail",
+    externalAccountType: "mailbox",
+    grantId: "grant",
+    ownerRef: "owner",
+    providerFamily: "google",
+    scopes: ["https://www.googleapis.com/auth/gmail.readonly"],
+  };
+  let dispatched = 0,
+    leases = 0;
+  const client = createRAGLinkedGmailEmailSyncClient({
+    tenant: "tenant",
+    ownerRef: "owner",
+    bindingId: "binding",
+    authorize: async () => leases === 1,
+    resolver: {
+      resolveCredential: async () => credential,
+      getAccessToken: async () => {
+        leases++;
+        return {
+          expiresAt: Date.now() + 60000,
+          accessToken: "test",
+          grantedScopes: credential.scopes,
+        };
+      },
+      listBindings: async () => [],
+      reportFailure: async () => {},
+    },
+    fetch: createFetch(() => {
+      dispatched++;
+      return Response.json({ messages: [{ id: "one" }] });
+    }),
+  });
+  await expect(client.listMessages()).rejects.toThrow("provider_error");
+  expect(dispatched).toBe(1);
+  expect(leases).toBe(2);
 });

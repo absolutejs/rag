@@ -1980,6 +1980,8 @@ export type RAGEmailSyncSourceOptions = {
 };
 
 export type RAGGmailLinkedEmailSyncClientOptions = {
+  tenant: string;
+  authorize: import("@absolutejs/email").EmailAccess["authorize"];
   resolver: RAGLinkedProviderCredentialResolver;
   ownerRef: string;
   bindingId?: string;
