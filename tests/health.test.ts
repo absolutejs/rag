@@ -456,7 +456,7 @@ const collectionOf = () =>
 describe("source syncs", () => {
   test("one source failing warns; every source failing in a row fails", async () => {
     let works = true;
-    const manager = createRAGSyncManager({
+    const manager = createRAGSyncManager({ synthetic: true,
       collection: collectionOf(),
       sources: [
         source("a", down),
@@ -475,7 +475,7 @@ describe("source syncs", () => {
 
   test("failures hours apart still count, and a success clears them", async () => {
     let works = false;
-    const manager = createRAGSyncManager({
+    const manager = createRAGSyncManager({ synthetic: true,
       collection: collectionOf(),
       sources: [source("a", () => (works ? synced() : down()))],
     });
@@ -491,7 +491,7 @@ describe("source syncs", () => {
 
   test("saved state is asked whether another instance recovered", async () => {
     let saved: RAGSyncSourceRecord[] = [];
-    const manager = createRAGSyncManager({
+    const manager = createRAGSyncManager({ synthetic: true,
       collection: collectionOf(),
       loadState: async () => saved,
       saveState: async (records) => {
@@ -521,7 +521,7 @@ describe("source syncs", () => {
         status: "failed",
       },
     ];
-    const manager = createRAGSyncManager({
+    const manager = createRAGSyncManager({ synthetic: true,
       collection: collectionOf(),
       loadState: async () => state,
       sources: [source("a", synced)],
@@ -534,7 +534,7 @@ describe("source syncs", () => {
 
   test("a sync that never ends warns", async () => {
     let end: () => void = () => undefined;
-    const manager = createRAGSyncManager({
+    const manager = createRAGSyncManager({ synthetic: true,
       collection: collectionOf(),
       sources: [
         source("a", async () => {
@@ -558,7 +558,7 @@ describe("source syncs", () => {
 
   test("a schedule naming a missing source fails, and stopping forgets it", async () => {
     const scheduler = createRAGSyncScheduler({
-      manager: createRAGSyncManager({
+      manager: createRAGSyncManager({ synthetic: true,
         collection: collectionOf(),
         sources: [],
       }),
@@ -580,7 +580,7 @@ describe("saved state", () => {
     const unhandled: unknown[] = [];
     const note = (error: unknown) => unhandled.push(error);
     process.on("unhandledRejection", note);
-    const manager = createRAGSyncManager({
+    const manager = createRAGSyncManager({ synthetic: true,
       backgroundByDefault: true,
       collection: collectionOf(),
       saveState: down,
@@ -595,7 +595,7 @@ describe("saved state", () => {
 
   test("a state store that was down once works again", async () => {
     let broken = true;
-    const manager = createRAGSyncManager({
+    const manager = createRAGSyncManager({ synthetic: true,
       collection: collectionOf(),
       loadState: async () => (broken ? down() : []),
       sources: [source("a", synced)],

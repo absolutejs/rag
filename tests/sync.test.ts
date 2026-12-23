@@ -86,7 +86,7 @@ describe("RAG sync helpers", () => {
         "# Guide\n\nDirectory sync keeps retrieval aligned.",
       );
 
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         sources: [
           createRAGDirectorySyncSource({
@@ -167,7 +167,7 @@ describe("RAG sync helpers", () => {
     try {
       writeFileSync(join(tempDir, "custom.note"), "ignored", "utf8");
 
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         sources: [
           createRAGDirectorySyncSource({
@@ -223,7 +223,7 @@ describe("RAG sync helpers", () => {
       );
       writeFileSync(join(tempDir, "raw.bin"), "binary-ish");
 
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         sources: [
           createRAGDirectorySyncSource({
@@ -301,7 +301,7 @@ describe("RAG sync helpers", () => {
         "# Guide\n\nDirectory sync keeps retrieval aligned.",
       );
 
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         deleteDocument(id) {
           deletedIds.push(id);
@@ -381,7 +381,7 @@ describe("RAG sync helpers", () => {
         "# Guide\n\nDirectory sync keeps retrieval aligned.",
       );
 
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         sources: [
           createRAGDirectorySyncSource({
@@ -448,7 +448,7 @@ describe("RAG sync helpers", () => {
           }),
         )
         .digest("hex");
-      const noopSyncManager = createRAGSyncManager({
+      const noopSyncManager = createRAGSyncManager({ synthetic: true,
         collection,
         listDocuments() {
           return [
@@ -529,7 +529,7 @@ describe("RAG sync helpers", () => {
       const previousLineageId = "docs-folder:guide.md";
       const previousVersionId = `${previousLineageId}:${previousFingerprint}`;
 
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         listDocuments() {
           return [
@@ -600,7 +600,7 @@ describe("RAG sync helpers", () => {
         "# Guide\n\nDirectory sync conflict visibility matters.",
       );
 
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         listDocuments() {
           return [
@@ -977,7 +977,7 @@ describe("RAG sync helpers", () => {
     const collection = createRAGCollection({ store });
 
     try {
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         sources: [
           createRAGUrlSyncSource({
@@ -1083,7 +1083,7 @@ describe("RAG sync helpers", () => {
     const collection = createRAGCollection({ store });
 
     try {
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         sources: [
           createRAGGitHubSyncSource({
@@ -1185,7 +1185,7 @@ describe("RAG sync helpers", () => {
     const collection = createRAGCollection({ store });
 
     try {
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         sources: [
           createRAGFeedSyncSource({
@@ -1293,7 +1293,7 @@ describe("RAG sync helpers", () => {
     const collection = createRAGCollection({ store });
 
     try {
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         sources: [
           createRAGFeedSyncSource({
@@ -1378,7 +1378,7 @@ describe("RAG sync helpers", () => {
     const collection = createRAGCollection({ store });
 
     try {
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         sources: [
           createRAGSitemapSyncSource({
@@ -1483,7 +1483,7 @@ describe("RAG sync helpers", () => {
     const collection = createRAGCollection({ store });
 
     try {
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         sources: [
           createRAGSitemapSyncSource({
@@ -1618,7 +1618,7 @@ describe("RAG sync helpers", () => {
     const collection = createRAGCollection({ store });
 
     try {
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         sources: [
           createRAGSiteDiscoverySyncSource({
@@ -1765,7 +1765,7 @@ describe("RAG sync helpers", () => {
     const collection = createRAGCollection({ store });
 
     try {
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         sources: [
           createRAGSiteDiscoverySyncSource({
@@ -1900,7 +1900,7 @@ describe("RAG sync helpers", () => {
     const collection = createRAGCollection({ store });
 
     try {
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         sources: [
           createRAGSiteDiscoverySyncSource({
@@ -2051,7 +2051,7 @@ describe("RAG sync helpers", () => {
     const collection = createRAGCollection({ store });
 
     try {
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         sources: [
           createRAGSiteDiscoverySyncSource({
@@ -2141,7 +2141,7 @@ describe("RAG sync helpers", () => {
       },
     };
 
-    const syncManager = createRAGSyncManager({
+    const syncManager = createRAGSyncManager({ synthetic: true,
       collection,
       sources: [
         createRAGStorageSyncSource({
@@ -2207,7 +2207,7 @@ describe("RAG sync helpers", () => {
       },
     };
 
-    const syncManager = createRAGSyncManager({
+    const syncManager = createRAGSyncManager({ synthetic: true,
       collection,
       deleteDocument(id) {
         deletedIds.push(id);
@@ -2295,7 +2295,7 @@ describe("RAG sync helpers", () => {
   it("syncs email sources with thread metadata and attachment lineage", async () => {
     const store = createInMemoryRAGStore({ dimensions: 8 });
     const collection = createRAGCollection({ store });
-    const syncManager = createRAGSyncManager({
+    const syncManager = createRAGSyncManager({ synthetic: true,
       collection,
       sources: [
         createRAGEmailSyncSource({
@@ -2358,7 +2358,7 @@ describe("RAG sync helpers", () => {
   it("strips null bytes from synced email text, headers, and attachment payloads", async () => {
     const store = createInMemoryRAGStore({ dimensions: 8 });
     const collection = createRAGCollection({ store });
-    const syncManager = createRAGSyncManager({
+    const syncManager = createRAGSyncManager({ synthetic: true,
       collection,
       sources: [
         createRAGEmailSyncSource({
@@ -2425,7 +2425,7 @@ describe("RAG sync helpers", () => {
   it("emits OCR remediation guidance for skipped scanned email attachments", async () => {
     const store = createInMemoryRAGStore({ dimensions: 8 });
     const collection = createRAGCollection({ store });
-    const syncManager = createRAGSyncManager({
+    const syncManager = createRAGSyncManager({ synthetic: true,
       collection,
       sources: [
         createRAGEmailSyncSource({
@@ -2504,7 +2504,7 @@ describe("RAG sync helpers", () => {
   it("classifies malformed structured text sync failures as inspect-file remediation", async () => {
     const store = createInMemoryRAGStore({ dimensions: 8 });
     const collection = createRAGCollection({ store });
-    const syncManager = createRAGSyncManager({
+    const syncManager = createRAGSyncManager({ synthetic: true,
       collection,
       sources: [
         createRAGStorageSyncSource({
@@ -2580,7 +2580,7 @@ describe("RAG sync helpers", () => {
       },
     };
 
-    const syncManager = createRAGSyncManager({
+    const syncManager = createRAGSyncManager({ synthetic: true,
       collection,
       sources: [
         createRAGEmailSyncSource({
@@ -2643,7 +2643,7 @@ describe("RAG sync helpers", () => {
     const sync = mock(() => {
       throw new Error("sync exploded");
     });
-    const syncManager = createRAGSyncManager({
+    const syncManager = createRAGSyncManager({ synthetic: true,
       collection,
       retryAttempts: 1,
       retryDelayMs: 0,
@@ -2686,7 +2686,7 @@ describe("RAG sync helpers", () => {
   it("derives conflict diagnostics and resolution guidance from reconciliation summaries", async () => {
     const store = createInMemoryRAGStore({ dimensions: 8 });
     const collection = createRAGCollection({ store });
-    const syncManager = createRAGSyncManager({
+    const syncManager = createRAGSyncManager({ synthetic: true,
       collection,
       sources: [
         {
@@ -2939,7 +2939,7 @@ describe("RAG sync helpers", () => {
         "# Guide\n\nDirectory sync keeps retrieval aligned.",
       );
 
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         retryAttempts: 0,
         sources: [
@@ -2997,7 +2997,7 @@ describe("RAG sync helpers", () => {
         "# Guide\n\nDirectory sync keeps retrieval aligned.",
       );
 
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         loadState() {
           return [
@@ -3052,7 +3052,7 @@ describe("RAG sync helpers", () => {
       Array<{ id: string; lastError?: string; status: string }>
     > = [];
 
-    const syncManager = createRAGSyncManager({
+    const syncManager = createRAGSyncManager({ synthetic: true,
       collection,
       loadState() {
         return [
@@ -3111,7 +3111,7 @@ describe("RAG sync helpers", () => {
       release = resolve;
     });
 
-    const syncManager = createRAGSyncManager({
+    const syncManager = createRAGSyncManager({ synthetic: true,
       backgroundByDefault: false,
       collection,
       sources: [
@@ -3224,7 +3224,7 @@ describe("RAG sync helpers", () => {
         },
       ]);
 
-      const syncManager = createRAGSyncManager({
+      const syncManager = createRAGSyncManager({ synthetic: true,
         collection,
         loadState() {
           return stateStore.load();
@@ -3261,7 +3261,7 @@ describe("RAG sync helpers", () => {
   it("syncs linked connector runtimes into managed documents and persists checkpoints", async () => {
     const store = createInMemoryRAGStore({ dimensions: 8 });
     const collection = createRAGCollection({ store });
-    const syncManager = createRAGSyncManager({
+    const syncManager = createRAGSyncManager({ synthetic: true,
       collection,
       sources: [
         createRAGLinkedConnectorSyncSource({

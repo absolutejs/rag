@@ -6,6 +6,27 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Require Sync 4.5 across RAG, scoped durable source claims and reviewed migration for live sync. Recheck access before pages, index operations and checkpoint commits",
+					"symbols": [
+						"runRAGSourceJob",
+						"createRAGSyncManager",
+						"adoptRAGSyncSource",
+						"CreateRAGSyncManagerOptions",
+						"RAGSyncSourceRecord",
+						"RAGSyncSourceContext",
+						"RAGConnectorSyncInput",
+						"RAGSyncRunOptions",
+						"createRAGSyncScheduler"
+					]
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.40.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Require scoped linked accounts for Gmail, contacts, social imports and connector sync",
 					"symbols": [
 						"createRAGLinkedGmailEmailSyncClient",

@@ -1,3 +1,4 @@
+import {guardSync,withSyncGuard} from "./guard";
 import {requireScopedResolver} from "@absolutejs/linked-providers";
 import {mapDocumentURLs,requireDocumentReader,documentSource} from "../ingestion/documentLoader";
 import {readURLDocument} from "../ingestion/loaders";
@@ -405,6 +406,7 @@ const collectSyncDirectoryFiles = async (
   recursive: boolean,
   includeExtensions: Set<string> | null,
 ) => {
+  await guardSync("page");
   const entries = await readdir(directory, { withFileTypes: true });
   const files: string[] = [];
 
@@ -1256,6 +1258,7 @@ export const createRAGDirectorySyncSource = (
       files.map(async (path) => {
         try {
           const source = relative(root, path).replace(/\\/g, "/");
+          await guardSync("page");
           const document = await loadRAGDocumentFile({
             chunking: options.defaultChunking,
             contentType: undefined,
@@ -1813,6 +1816,7 @@ const discoverLinkedPagesFromHTML = async (input: {
       continue;
     }
 
+    await guardSync("page");
     const response = await input.transport.get(current.url);
     if (!response.ok) {
       continue;
@@ -1950,6 +1954,7 @@ const loadDiscoveredURLDocuments = async (input: {
   const loadedDocuments = await mapDocumentURLs(
     dedupedEntries, async (entry) => {
       try {
+        await guardSync("page");
         const document = await readURLDocument({
           chunking: input.defaultChunking,
           extractorRegistry: input.extractorRegistry,
@@ -2237,6 +2242,7 @@ const loadDiscoveredGitHubRepositoryFiles = async (input: {
       path: currentPath,
       repo: input.repo,
     });
+    await guardSync("page");
     const response = await fetch(requestURL, {
       redirect:"manual",
       headers: input.requestHeaders,
@@ -2849,6 +2855,7 @@ export const createRAGUrlSyncSource = (
     const loadedDocuments = await mapDocumentURLs(
       options.urls, async (urlInput) => {
         try {
+          await guardSync("page");
           const document = await loadRAGDocumentFromURL({
             ...urlInput,
             extractorRegistry:
@@ -2925,6 +2932,7 @@ export const createRAGBunS3SyncClient = (
   return {
     file: (key) => client.file(key),
     list: async (options?: RAGStorageSyncListInput) => {
+      await guardSync("page");
       const result = await client.list({
         maxKeys: options?.maxKeys,
         prefix: options?.prefix,
@@ -2981,6 +2989,7 @@ export const createRAGStorageSyncSource = (
             let complete = false;
 
             for (;;) {
+              await guardSync("page");
               const response = await options.client.list({
                 maxKeys:
                   typeof remaining === "number"
@@ -2991,7 +3000,11 @@ export const createRAGStorageSyncSource = (
               });
               pageCount += 1;
 
+              if (response.isTruncated && !response.contents.length)
+                throw Error("Truncated storage page without progress");
               for (const entry of response.contents) {
+                if (!entry.key || (startAfter && Buffer.compare(Buffer.from(entry.key),Buffer.from(startAfter))<=0))
+                  throw Error("Storage cursor did not advance");
                 listed.push(entry.key);
                 startAfter = entry.key;
                 if (
@@ -3049,6 +3062,7 @@ export const createRAGStorageSyncSource = (
     const uploads = await Promise.all(
       resolvedKeys.map(async (key) => {
         const object = options.client.file(key);
+        await guardSync("page");
         const bytes = new Uint8Array(await object.arrayBuffer());
 
         return {
@@ -3070,6 +3084,7 @@ export const createRAGStorageSyncSource = (
     const loadedDocuments = await Promise.all(
       uploads.map(async (upload) => {
         try {
+          await guardSync("page");
           const document = await loadRAGDocumentUpload({
             ...upload,
             extractorRegistry: options.extractorRegistry,
@@ -3162,6 +3177,7 @@ export const createRAGSnapshotSyncSource = (options: {
   sync: async ({ collection, listDocuments, deleteDocument }) => {
     if (!listDocuments || !deleteDocument)
       throw new Error("Snapshot sync requires index listing and deletion");
+    await guardSync("page");
     const snapshot = await options.readDocuments();
     const keys = new Set<string>();
     const documents = snapshot.map((document) => {
@@ -3234,6 +3250,7 @@ export const createRAGEmailSyncSource = (
 
       for (;;) {
         if (cursor) visited.add(cursor);
+        await guardSync("page");
         const response = await options.client.listMessages({
           cursor,
           maxResults: options.maxResults,
@@ -3328,6 +3345,7 @@ export const createRAGEmailSyncSource = (
             await Promise.all(
               attachmentUploads.map(async (upload) => {
                 try {
+                  await guardSync("page");
                   const document = await loadRAGDocumentUpload({
                     ...upload,
                     extractorRegistry: options.extractorRegistry,
@@ -3418,11 +3436,12 @@ export const createRAGLinkedConnectorSyncSource = (
   retryAttempts: options.retryAttempts,
   retryDelayMs: options.retryDelayMs,
   target: options.externalAccountId ?? options.bindingId ?? options.label,
-  sync: async ({ collection, deleteDocument, listDocuments, sourceRecord }) => {
+  sync: async ({authorize,attemptId,signal, collection, deleteDocument, listDocuments, sourceRecord }) => {
     const requiredScopes =
       options.requiredScopes ??
       options.runtime.requiredScopes({ mode: "read" });
     requireScopedResolver(options.resolver);
+    await guardSync("page");
     const credential = await options.resolver.resolveCredential({
       bindingId: options.bindingId,
       connectorProvider: options.runtime.provider,
@@ -3442,7 +3461,9 @@ export const createRAGLinkedConnectorSyncSource = (
       sourceRecord?.metadata,
       "connectorCheckpoint",
     );
+    await guardSync("page");
     const result = await options.runtime.sync({
+      authorize,signal,attemptId,
       checkpoint,
       credential,
       resolver: options.resolver,
@@ -3523,8 +3544,8 @@ export const createRAGLinkedGmailEmailSyncSource = (
 const unknownSourceError = (id: string) =>
   `RAG sync source ${id} is not configured`;
 
-export const createRAGSyncManager = (
-  options: CreateRAGSyncManagerOptions,
+const createSyntheticSyncManager = (
+  options: Extract<CreateRAGSyncManagerOptions,{synthetic:true}>,
 ): RAGSyncManager => {
   const sourceMap = new Map(
     options.sources.map((source) => [source.id, source] as const),
@@ -3643,6 +3664,7 @@ export const createRAGSyncManager = (
     const retryDelayMs = resolveRetryDelayMs(source);
     const startedAt = Date.now();
     const running = toSourceRecord(source, {
+      metadata: previous?.metadata,
       chunkCount: previous?.chunkCount,
       consecutiveFailures: previous?.consecutiveFailures ?? 0,
       documentCount: previous?.documentCount,
@@ -3661,6 +3683,7 @@ export const createRAGSyncManager = (
       await setSourceState(running);
 
       for (let attempt = 0; attempt <= retryAttempts; attempt++) {
+        let returned = false;
         try {
           const result = await source.sync({
             collection: options.collection,
@@ -3669,6 +3692,7 @@ export const createRAGSyncManager = (
             sourceRecord: previous,
           });
           const finishedAt = Date.now();
+          returned = true;
           const completed = toSourceRecord(source, {
             chunkCount: result.chunkCount,
             consecutiveFailures: 0,
@@ -3691,11 +3715,12 @@ export const createRAGSyncManager = (
             retryAttempts,
             status: "completed",
           });
-          recordRAGJobSuccess("source", sourceKey(source.id));
           await setSourceState(completed);
+          recordRAGJobSuccess("source", sourceKey(source.id));
 
           return completed;
         } catch (caught) {
+          if (returned) throw Error("Synthetic checkpoint acknowledgement lost");
           const message = toSyncError(caught);
           const finishedAt = Date.now();
           const hasRetriesRemaining =
@@ -3715,7 +3740,8 @@ export const createRAGSyncManager = (
           const consecutiveFailures =
             (previous?.consecutiveFailures ?? 0) + attempt + 1;
           const failed = toSourceRecord(source, {
-            chunkCount: previous?.chunkCount,
+            metadata: previous?.metadata,
+      chunkCount: previous?.chunkCount,
             consecutiveFailures,
             documentCount: previous?.documentCount,
             lastError: message,
@@ -3906,14 +3932,16 @@ export const createRAGSyncScheduler = (input: {
 }): RAGSyncScheduler => {
   const timers = new Map<string, ReturnType<typeof setInterval>>();
   let running = false;
+  let controller = new AbortController();
 
   const healthKey = ragObjectId(timers);
-  const runSources = async (schedule: RAGSyncSchedule) => {
+  const runSources = async (schedule: RAGSyncSchedule, signal: AbortSignal) => {
     if (schedule.sourceIds?.length) {
       let missing = 0;
       for (const sourceId of schedule.sourceIds) {
+        if (signal.aborted) return;
         const result = await input.manager.syncSource?.(sourceId, {
-          background: schedule.background,
+          background: schedule.background, signal,
         });
         // A source that ran and failed is recorded as itself.
         if (
@@ -3929,17 +3957,20 @@ export const createRAGSyncScheduler = (input: {
     }
 
     await input.manager.syncAllSources?.({
-      background: schedule.background,
+      background: schedule.background, signal,
     });
   };
 
   // Nobody awaits a scheduled run, so a rejection here would be unhandled.
   const runSchedule = async (schedule: RAGSyncSchedule) => {
     const key = `${healthKey}:${schedule.id}`;
+    const {signal} = controller;
     try {
-      await runSources(schedule);
+      await runSources(schedule,signal);
+      if (signal.aborted) return;
       recordRAGJobSuccess("schedule", key);
     } catch (error) {
+      if (signal.aborted) return;
       recordRAGJobFailure("schedule", key, error);
     }
   };
@@ -3950,6 +3981,7 @@ export const createRAGSyncScheduler = (input: {
         return;
       }
 
+      controller = new AbortController();
       running = true;
       for (const schedule of input.schedules) {
         if (schedule.runImmediately) {
@@ -3969,6 +4001,7 @@ export const createRAGSyncScheduler = (input: {
         clearInterval(timer);
         forgetRAGJob("schedule", `${healthKey}:${id}`);
       }
+      controller.abort();
       timers.clear();
       running = false;
     },
@@ -3976,3 +4009,306 @@ export const createRAGSyncScheduler = (input: {
     listSchedules: () => [...input.schedules],
   };
 };
+
+type LiveOptions = Extract<CreateRAGSyncManagerOptions, { tenant: string }>;
+type RecordCheckpoint =
+  import("@absolutejs/sync/engine").SyncCheckpoint<RAGSyncSourceRecord>;
+
+function verifyRecord(
+  source: RAGSyncSourceDefinition,
+  record: RAGSyncSourceRecord,
+) {
+  if (
+    source.id !== record.id ||
+    source.kind !== record.kind ||
+    source.label !== record.label ||
+    source.target !== record.target ||
+    !["idle", "completed", "disabled"].includes(record.status)
+  )
+    throw Error("Invalid sync baseline");
+}
+
+export async function adoptRAGSyncSource(input: {
+  checkpoint: RecordCheckpoint;
+  source: RAGSyncSourceDefinition;
+  baseline: RAGSyncSourceRecord;
+  historical?: RAGSyncSourceRecord;
+  actor: string;
+  evidence: string;
+  workersStopped: true;
+}) {
+  const {
+    source,
+    checkpoint,
+    baseline,
+    historical,
+    actor,
+    evidence,
+    workersStopped,
+  } = input;
+  verifyRecord(source, baseline);
+  if (
+    checkpoint.scope.source !== source.id ||
+    (historical &&
+      (historical.id !== source.id ||
+        historical.kind !== source.kind ||
+        historical.target !== source.target ||
+        historical.label !== source.label))
+  )
+    throw Error("Wrong source");
+  return checkpoint.review({
+    action: "adopt",
+    expected: 0,
+    accepted: baseline,
+    interrupted:
+      !!historical &&
+      !["idle", "completed", "disabled"].includes(historical.status),
+    actor,
+    evidence,
+    workersStopped,
+  });
+}
+
+export function createRAGSyncManager(
+  options: CreateRAGSyncManagerOptions,
+): RAGSyncManager {
+  if (options.synthetic === true) {
+    if ("checkpoint" in options || "tenant" in options)
+      throw Error("Mixed sync modes");
+    return createSyntheticSyncManager(options);
+  }
+  if (
+    !options.tenant?.trim() ||
+    typeof options.checkpoint !== "function" ||
+    "loadState" in options ||
+    "saveState" in options
+  )
+    throw Error("Managed sync requires scoped durable checkpoints");
+  return managedManager(options);
+}
+
+function managedManager(options: LiveOptions): RAGSyncManager {
+  const sources = new Map<string, RAGSyncSourceDefinition>();
+  const checkpoints = new Map<string, RecordCheckpoint>();
+  for (const entry of options.sources) {
+    const source = Object.freeze({ ...entry });
+    const cp = options.checkpoint(source);
+    if (
+      sources.has(source.id) ||
+      cp?.contract !== 1 ||
+      cp.durable !== true ||
+      cp.scope.tenant !== options.tenant ||
+      cp.scope.source !== source.id
+    )
+      throw Error("Invalid sync binding");
+    sources.set(source.id, source);
+    checkpoints.set(source.id, cp);
+  }
+  const healthKey = options.collection.store
+    ? ragStoreKey(options.collection.store)
+    : ragObjectId(sources);
+  const inspect = async (source: RAGSyncSourceDefinition) => {
+    const state = await checkpoints.get(source.id)!.read();
+    verifyRecord(source, state.accepted);
+    return state;
+  };
+  const held = (
+    record: RAGSyncSourceRecord,
+    id: string,
+  ): RAGSyncSourceRecord => ({
+    ...record,
+    status: "failed",
+    pendingAttemptId: id,
+    lastError: "Source claimed or awaiting review",
+  });
+  const run = async (
+    source: RAGSyncSourceDefinition,
+    opts?: RAGSyncRunOptions,
+  ): Promise<RAGSyncSourceRecord> => {
+    const cp = checkpoints.get(source.id)!;
+    const retries = source.retryAttempts ?? options.retryAttempts ?? 0;
+    const delay = source.retryDelayMs ?? options.retryDelayMs ?? 1000;
+    const key = JSON.stringify([healthKey, cp.scope.tenant, source.id]);
+    const failed = (error: string): RAGSyncSourceRecord => {
+      recordRAGJobFailure("source", key, new Error(error));
+      return toSourceRecord(source, { status: "failed", lastError: error });
+    };
+    try {
+      if (
+        !Number.isSafeInteger(retries) ||
+        retries < 0 ||
+        retries > 10 ||
+        !Number.isSafeInteger(delay) ||
+        delay < 0 ||
+        delay > 60000
+      )
+        throw Error();
+      const state = await inspect(source);
+      if (opts?.expectedRevision !== undefined && state.revision !== opts.expectedRevision) return failed("Stale sync job");
+      if (state.pending) return held(state.accepted, state.pending.id);
+      if (state.accepted.status === "disabled") throw Error();
+      const { signal } = opts ?? {};
+      const started = Date.now();
+      const begin = async (revision: number) => {
+        signal?.throwIfAborted();
+        return (await cp.begin(revision, { source: source.id, started }))
+          .pending!.id;
+      };
+      const initial = await begin(state.revision);
+      const execute = async () => {
+        const finish = startRAGRun("source");
+        let id = initial;
+        try {
+          for (let attempt = 0; ; attempt++) {
+            const current = id;
+            let active = true;
+            const authorize = async (step: string) => {
+              try {
+                if (!active) throw Error();
+                signal?.throwIfAborted();
+                await cp.guard(current, step);
+                signal?.throwIfAborted();
+                if (!active) throw Error();
+              } catch {
+                active = false;
+                throw Error("Sync permission unavailable");
+              }
+            };
+            let result;
+            try {
+              await authorize("connector");
+              result = await withSyncGuard(authorize, () =>
+                source.sync({
+                  attemptId: current,
+                  authorize,
+                  signal,
+                  sourceRecord: structuredClone(state.accepted),
+                  listDocuments:
+                    options.listDocuments &&
+                    (async () => {
+                      await authorize("list");
+                      return options.listDocuments!();
+                    }),
+                  deleteDocument:
+                    options.deleteDocument &&
+                    (async (document) => {
+                      await authorize("delete");
+                      return options.deleteDocument!(document);
+                    }),
+                  collection: {
+                    ...options.collection,
+                    get store(): never {
+                      throw Error("Use managed collection methods");
+                    },
+                    clear: undefined,
+                    ingest: async (input) => {
+                      await authorize("ingest");
+                      return options.collection.ingest(input);
+                    },
+                    ingestSource: async (input) => {
+                      await authorize("ingest-source");
+                      return options.collection.ingestSource(input);
+                    },
+                    removeSource: async (input) => {
+                      await authorize("remove-source");
+                      return options.collection.removeSource(input);
+                    },
+                  },
+                }),
+              );
+            } catch (error) {
+              const eligible = active && !signal?.aborted;
+              active = false;
+              if (!eligible || !(await cp.noEffect(current, error)))
+                throw Error();
+              if (attempt >= retries)
+                return failed("Source failed without effect");
+              await wait(delay);
+              id = await begin(state.revision + 2 * (attempt + 1));
+              continue;
+            }
+            await authorize("checkpoint");
+            active = false;
+            const finished = Date.now();
+            const completed = toSourceRecord(source, {
+              documentCount: result.documentCount,
+              chunkCount: result.chunkCount,
+              diagnostics: result.diagnostics,
+              reconciliation: result.reconciliation,
+              metadata: {
+                ...source.metadata,
+                ...state.accepted.metadata,
+                ...result.metadata,
+              },
+              status: "completed",
+              retryAttempts: retries,
+              consecutiveFailures: 0,
+              lastStartedAt: started,
+              lastSyncedAt: finished,
+              lastSuccessfulSyncAt: finished,
+              lastSyncDurationMs: finished - started,
+            });
+            const accepted = await cp.finish(current, completed);
+            recordRAGJobSuccess("source", key);
+            return accepted.accepted;
+          }
+        } catch {
+          return failed("Source requires review");
+        } finally {
+          finish();
+        }
+      };
+      if (opts?.background ?? options.backgroundByDefault) {
+        void execute().catch(() => failed("Background source requires review"));
+        return {
+          ...state.accepted,
+          status: "running",
+          lastStartedAt: started,
+          pendingAttemptId: initial,
+        };
+      }
+      return await execute();
+    } catch {
+      return failed("Source checkpoint unavailable or busy");
+    }
+  };
+  return {
+    listSyncSources: async () =>
+      Promise.all(
+        [...sources.values()].map(async (source) => {
+          const row = await inspect(source);
+          return row.pending
+            ? held(row.accepted, row.pending.id)
+            : row.accepted;
+        }),
+      ),
+    syncSource: async (id, opts): Promise<RAGSyncResponse> => {
+      const source = sources.get(id);
+      if (!source) return { ok: false, error: unknownSourceError(id) };
+      const record = await run(source, opts);
+      return record.status === "failed"
+        ? { ok: false, error: record.lastError! }
+        : { ok: true, source: record };
+    },
+    syncAllSources: async (opts): Promise<RAGSyncResponse> => {
+      const records: RAGSyncSourceRecord[] = [];
+      const errorsBySource: Record<string, string> = Object.create(null);
+      for (const source of sources.values()) {
+        const record = await run(source, opts);
+        records.push(record);
+        if (record.status === "failed") {
+          errorsBySource[source.id] = record.lastError!;
+          if (options.continueOnError === false) break;
+        }
+      }
+      const failedSourceIds = Object.keys(errorsBySource);
+      return {
+        ok: true,
+        partial: failedSourceIds.length > 0,
+        errorsBySource,
+        failedSourceIds,
+        sources: records,
+      };
+    },
+  };
+}

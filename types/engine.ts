@@ -1576,6 +1576,7 @@ export type RAGSyncSourceDiagnostics = {
 };
 
 export type RAGSyncSourceRecord = {
+  pendingAttemptId?: string;
   id: string;
   label: string;
   kind: "directory" | "url" | "storage" | "email" | "connector" | "custom";
@@ -1688,6 +1689,8 @@ export type RAGSyncSourceDefinition = {
 };
 
 export type RAGSyncSourceContext = {
+  authorize?: (step: string) => Promise<void>;
+  attemptId?: string;
   collection: RAGCollection;
   listDocuments?: () => Promise<RAGIndexedDocument[]> | RAGIndexedDocument[];
   deleteDocument?: (id: string) => Promise<boolean> | boolean;
@@ -2072,6 +2075,8 @@ export type RAGConnectorItem = {
 };
 
 export type RAGConnectorSyncInput = {
+  authorize?: (step: string) => Promise<void>;
+  attemptId?: string;
   credential: RAGResolvedLinkedProviderCredential;
   resolver: RAGLinkedProviderCredentialResolver;
   checkpoint?: RAGConnectorCheckpoint;
@@ -2100,6 +2105,8 @@ export type RAGSyncManager = Pick<
 >;
 
 export type RAGSyncRunOptions = {
+  expectedRevision?: number;
+  signal?: AbortSignal;
   background?: boolean;
 };
 
@@ -2107,14 +2114,25 @@ export type CreateRAGSyncManagerOptions = {
   collection: RAGCollection;
   deleteDocument?: (id: string) => Promise<boolean> | boolean;
   listDocuments?: () => Promise<RAGIndexedDocument[]> | RAGIndexedDocument[];
-  loadState?: () => Promise<RAGSyncSourceRecord[]> | RAGSyncSourceRecord[];
-  saveState?: (records: RAGSyncSourceRecord[]) => Promise<void> | void;
   backgroundByDefault?: boolean;
   continueOnError?: boolean;
   retryAttempts?: number;
   retryDelayMs?: number;
   sources: RAGSyncSourceDefinition[];
-};
+} & (
+  | {
+      synthetic: true;
+      loadState?: () => Promise<RAGSyncSourceRecord[]> | RAGSyncSourceRecord[];
+      saveState?: (records: RAGSyncSourceRecord[]) => Promise<void> | void;
+    }
+  | {
+      synthetic?: false;
+      tenant: string;
+      checkpoint: (
+        source: RAGSyncSourceDefinition,
+      ) => import("@absolutejs/sync/engine").SyncCheckpoint<RAGSyncSourceRecord>;
+    }
+);
 
 export type RAGSyncStateStore = {
   load: () => Promise<RAGSyncSourceRecord[]> | RAGSyncSourceRecord[];

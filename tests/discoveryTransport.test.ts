@@ -82,7 +82,7 @@ describe("public discovery transport", () => {
   it("preserves indexed documents when a later robots request fails", async () => {
     let unavailable = false;
     const collection = createRAGCollection({ store: createInMemoryRAGStore({ dimensions: 8 }) });
-    const manager = createRAGSyncManager({ collection, sources: [createRAGSiteDiscoverySyncSource({
+    const manager = createRAGSyncManager({ synthetic: true, collection, sources: [createRAGSiteDiscoverySyncSource({
       id: "site", label: "site", sites: [{ url: "https://example.com/" }],
       autoDiscoverFeeds: false, autoDiscoverSitemaps: false, autoDiscoverLinkedPages: true,
       fetchResource: async (url) => {

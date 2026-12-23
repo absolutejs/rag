@@ -22,6 +22,7 @@ test("schedules enqueue and workers report failed ingestion", async () => {
         },
       },
       "failed",
+      1,
     ),
   ).rejects.toThrow("failed");
 });

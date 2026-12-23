@@ -1,3 +1,4 @@
+import {guardSync} from "../sync/guard";
 import type {
   RAGHybridRetrievalMode,
 } from "@absolutejs/ai";
@@ -2610,6 +2611,7 @@ export const createRAGCollection = (
         concurrency,
         async (chunk) => {
           throwIfAborted(input.signal);
+          await guardSync("embedding");
           const normalizedEmbedding = chunk.embedding
             ? (validateRAGEmbeddingDimensions(
                 chunk.embedding,
@@ -2670,8 +2672,10 @@ export const createRAGCollection = (
         )
         .flatMap((result) => result.value);
       if (chunks.length > 0)
-        await watchRAG("store", `${storeKey}:upsert`, () =>
-          options.store.upsert({ chunks }),
+        await watchRAG("store", `${storeKey}:upsert`, async () => {
+          await guardSync("upsert");
+          return options.store.upsert({ chunks });
+        },
         );
       const failed = settled.find(
         (result): result is PromiseRejectedResult => result.status === "rejected",
@@ -2764,12 +2768,14 @@ export const createRAGCollection = (
           )
         : undefined);
     if (chunkIds && chunkIds.length > 0) {
+      await guardSync("delete");
       deleted += await watchRAG("store", deleteKey, () =>
         deleteFromStore({ chunkIds }),
       );
     }
     if (input.filterDelete !== false) {
       try {
+        await guardSync("delete");
         deleted += await deleteFromStore({ filter: { sourceId } });
         recordRAGSuccess("store", deleteKey);
       } catch (error) {

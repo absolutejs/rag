@@ -1,3 +1,4 @@
+import {guardSync} from "./guard";
 import {createRedirectPolicy} from "@absolutejs/egress/transport";
 import robotsParser from "robots-parser";
 import { fetchPublicWebResource, validatePublicWebUrl, WebReadError } from "../web/transport";
@@ -26,6 +27,7 @@ export const createDiscoveryTransport = (
     let pending = policies.get(url.origin);
     if (!pending) {
       pending = (async () => {
+        await guardSync("page");
         const result = await resource(url.href, {
           allowedRedirectOrigins, maxBytes: 512_000, headers: { "user-agent": agent },
         });
@@ -47,6 +49,7 @@ export const createDiscoveryTransport = (
       // robots itself is implicitly allowed. Redirect targets still undergo public-address validation.
       if (respectRobots && url.pathname !== "/robots.txt" && !(await allowed(url.href)))
         throw new WebReadError("robots_denied", `Robots policy disallows this URL`);
+      await guardSync("page");
       const result = await resource(url.href, {
         redirect: "manual", maxBytes: 5_000_000, headers: { "user-agent": agent },
       });

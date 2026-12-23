@@ -5,7 +5,7 @@ A standalone RAG runtime for Bun and Elysia applications covering document inges
 ## Installation
 
 ```sh
-bun add @absolutejs/rag
+bun add @absolutejs/rag @absolutejs/sync@4.5.0
 ```
 
 ## Quick start
@@ -432,3 +432,39 @@ Live Gmail, Graph and IMAP readers take access from Email 0.15. Remove raw passw
 Supply a trusted ScopedLinkedResolver from @absolutejs/linked-providers 0.1 for each tenant, owner, grant, binding, external account and purpose. Set exact scopes and a lease ceiling longer than the requested minimum validity. Recheck permissions on every lease. Stop old workers and adopt existing accounts offline through reviewLinkedAccount. Reauthorize any uncertain account. Pending rotations require reviewed recovery. Only offline test doubles may specify mode "synthetic".
 
 Meta connectors require the broker to lease the page token. Credential metadata no longer supplies tokens. Meta and Google People calls require their official HTTPS origin and reject redirects.
+
+## Breaking sync migration in 0.40
+
+Install Sync 4.5.0 or newer within 4.x for every RAG entry point. Stop all
+old workers. Keep file snapshots for offline inspection only. The former
+loadState and saveState manager is restricted to explicit synthetic fixtures
+with no live providers or external effects.
+
+- Provision the Sync PostgreSQL tables and a protected codec as described in
+  Sync's polling migration. Use one stable source ID per tenant. Bind each
+  source to the verified destination index, account and configuration revision.
+  Derive the binding from trusted configuration. Rotate the revision whenever
+  filters, credentials, scope or source definitions change.
+- Construct a Sync checkpoint of RAGSyncSourceRecord per source. Validate record
+  identity, status and connector-specific metadata. Independently verify the
+  baseline and review evidence. Use adoptRAGSyncSource with source, checkpoint,
+  baseline, historical snapshot if present, actor, evidence and workersStopped.
+  Only idle, completed or disabled baselines are valid. For missing history,
+  rebuild a verified baseline. Failed or running imports remain held.
+- Pass tenant and a checkpoint(source) factory to createRAGSyncManager.
+  Inspect listSyncSources for pendingAttemptId. A pending claim may be active
+  or interrupted. No age-based takeover is allowed. Use attemptId to correlate
+  effects. For custom connectors, await authorize("page") on every internal
+  page and before hidden provider or index operations, honor signal and await
+  all work. Use managed collection methods. Direct store access is unavailable.
+- Only independent verifyNoEffect proof covering every index write and charge
+  allows retries (0–10 attempts beyond the first, delay 0–60000 ms).
+  After uncertainty stop workers and review the current revision and attempt.
+  Confirm a verified completed record or repair after proving no effect.
+  A stopped scheduler cannot undo dispatched operations. A successful run
+  commits a new checkpoint. A later scheduled run starts from that checkpoint.
+- For queued work, persist the accepted checkpoint revision at enqueue. Use
+  `runRAGSourceJob(manager, sourceId, expectedRevision)` and keep the same
+  revision on redelivery. Reconcile stale jobs against the ledger before
+  issuing a new job. Direct syncSource calls without expectedRevision request
+  a new run.
