@@ -5,6 +5,23 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Declare both source tools read-only, so AI 0.15 and later run them without a write grant",
+					"symbols": [
+						"createRAGOriginalTextTools"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "Require AI 0.16 and accept any Billing 0.28 release, so an app and its AI packages share one copy"
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.41.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Bind managed schedules to the original source revision and verified checkpoint receipt, support separate queue handoff and isolate local timers",
 					"symbols": [
@@ -64,11 +81,11 @@
 			"changes": [
 				{
 					"kind": "breaking",
-					"summary": "Require scoped Email 0.15 leases for live mailbox readers.",
 					"migration": {
 						"instruction": "Replace raw mailbox credentials with EmailAccess and bind linked Gmail to a tenant, mailbox, expiring scoped resolver and live authorize callback.",
 						"manual": true
 					},
+					"summary": "Require scoped Email 0.15 leases for live mailbox readers.",
 					"symbols": [
 						"createRAGGmailEmailSyncClient",
 						"createRAGGraphEmailSyncClient",

@@ -88,6 +88,7 @@ for (const raw of [false, true])
       expect(JSON.stringify(counted[0]?.messages)).toContain(
         "Original budget £17,431.29",
       );
-      expect(body).toContain("working context budget");
+      expect(body).toContain("AI request failed");
+      expect(body).not.toContain("The budget is");
     }
   });
