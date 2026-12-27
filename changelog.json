@@ -5,6 +5,26 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "allowedRedirectOrigins also takes \"public\", to follow a site to any public address; a custom renderer or reader must handle it (Search 0.8)",
+					"symbols": [
+						"readRAGWebsite"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Installing rag no longer brings in domutils 3 and htmlparser2 10, which have high advisories: pages are read by the reader built into Search 0.9",
+					"symbols": [
+						"createWebIndex"
+					]
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.42.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Declare both source tools read-only, so AI 0.15 and later run them without a write grant",
 					"symbols": [

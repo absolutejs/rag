@@ -1,4 +1,4 @@
-import { parseHTML } from "linkedom";
+import { parseHTML } from "@absolutejs/search/web/html";
 import { createHash } from "node:crypto";
 import { validatePublicWebUrl } from "../web/transport";
 import type { WebIndexDocument, WebIndexPassage } from "./types";
