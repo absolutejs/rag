@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Ship offline rag diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.42.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "allowedRedirectOrigins also takes \"public\", to follow a site to any public address; a custom renderer or reader must handle it (Search 0.8)",
 					"symbols": [

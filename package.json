@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/rag",
-  "version": "0.42.0",
+  "version": "0.42.1",
   "homepage": "https://github.com/absolutejs/rag",
   "bugs": {
     "url": "https://github.com/absolutejs/rag/issues"
@@ -20,7 +20,8 @@
     "changelog.json",
     "dist",
     "RESEARCH.md",
-    "WEB_INDEX.md"
+    "WEB_INDEX.md",
+    "diagnostics.mjs"
   ],
   "exports": {
     ".": {
@@ -99,10 +100,13 @@
     "./web-index/client": {
       "types": "./dist/src/client/web-index.d.ts",
       "import": "./dist/client/web-index.js"
-    }
+    },
+    "./diagnostics": "./diagnostics.mjs"
   },
   "absolutejs": {
-    "manifestContract": 2
+    "manifestContract": 2,
+    "doctorContract": 1,
+    "doctorHostChecks": true
   },
   "dependencies": {
     "@absolutejs/linked-providers": "0.1.0",
