@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Honor canceled in-memory embeddings and writes, snapshot cloneable metadata and returned vectors, and reject invalid topK limits.",
+					"symbols": [
+						"createInMemoryRAGStore"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.42.2"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Ship offline rag diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
 				}

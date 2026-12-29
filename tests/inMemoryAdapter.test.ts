@@ -75,3 +75,80 @@ describe("createInMemoryRAGStore", () => {
     expect(await store.count?.()).toBe(0);
   });
 });
+
+describe("memory store boundaries", () => {
+  it("does not start an already canceled embedding or batch", async () => {
+    const signal = AbortSignal.abort(new Error("stopped"));
+    let calls = 0;
+    const store = createInMemoryRAGStore({
+      mockEmbedding: async () => {
+        calls++;
+        return [1];
+      },
+    });
+    await expect(
+      store.upsert({ chunks: [{ chunkId: "a", text: "a" }], signal }),
+    ).rejects.toThrow("stopped");
+    await expect(store.embed({ text: "a", signal })).rejects.toThrow("stopped");
+    expect(calls).toBe(0);
+    expect(await store.count?.()).toBe(0);
+  });
+  it("cancellation during embedding leaves an existing batch intact", async () => {
+    const controller = new AbortController();
+    const store = createInMemoryRAGStore({
+      mockEmbedding: async () => {
+        controller.abort(new Error("stopped"));
+        return [1];
+      },
+    });
+    await store.upsert({
+      chunks: [{ chunkId: "a", text: "original", embedding: [1] }],
+    });
+    await expect(
+      store.upsert({
+        chunks: [
+          { chunkId: "a", text: "changed" },
+          { chunkId: "b", text: "new", embedding: [1] },
+        ],
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow("stopped");
+    expect(
+      (await store.query({ queryVector: [1], topK: 5 })).map(
+        (item) => item.chunkText,
+      ),
+    ).toEqual(["original"]);
+  });
+  it("keeps input and result metadata and embeddings independent", async () => {
+    const store = createInMemoryRAGStore();
+    const metadata = { tenant: "alpha", labels: ["tag"] };
+    await store.upsert({
+      chunks: [{ chunkId: "a", text: "alpha", embedding: [1], metadata }],
+    });
+    metadata.tenant = "edited";
+    const [match] = await store.query({ queryVector: [1], topK: 1 });
+    expect(match?.metadata?.tenant).toBe("alpha");
+    (match!.metadata!.labels as string[]).push("edited");
+    match!.embedding![0] = 0;
+    const [lexical] = await store.queryLexical!({ query: "alpha", topK: 1 });
+    expect(lexical?.metadata?.labels).toEqual(["tag"]);
+    lexical!.metadata!.tenant = "changed";
+    const [again] = await store.query({
+      queryVector: [1],
+      topK: 1,
+      filter: { tenant: "alpha" },
+    });
+    expect(again?.score).toBe(1);
+  });
+  it("rejects invalid retrieval limits before slicing", async () => {
+    const store = createInMemoryRAGStore();
+    for (const topK of [-1, 1.5, Infinity]) {
+      await expect(store.query({ queryVector: [1], topK })).rejects.toThrow(
+        RangeError,
+      );
+      await expect(
+        store.queryLexical!({ query: "alpha", topK }),
+      ).rejects.toThrow(RangeError);
+    }
+  });
+});

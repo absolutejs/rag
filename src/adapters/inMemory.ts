@@ -76,17 +76,24 @@ export const createInMemoryRAGStore = (
     signal?: AbortSignal;
   }) => {
     void input.model;
-    void input.signal;
+    input.signal?.throwIfAborted();
 
     if (options.mockEmbedding) {
-      return options.mockEmbedding(input.text);
+      const vector = await options.mockEmbedding(input.text);
+      input.signal?.throwIfAborted();
+      return vector;
     }
 
     return normalizeVector(createRAGVector(input.text, dimensions));
   };
   const embed = watchEmbed({ embed: rawEmbed });
 
+  const checkLimit = (topK: number) => {
+    if (!Number.isSafeInteger(topK) || topK < 0) throw new RangeError("topK");
+  };
+
   const query = async (input: RAGQueryInput) => {
+    checkLimit(input.topK);
     const queryVector = normalizeVector(input.queryVector);
     const results: Array<{ chunk: InternalChunk; score: number }> = [];
 
@@ -105,8 +112,8 @@ export const createInMemoryRAGStore = (
     return results.slice(0, input.topK).map((entry) => ({
       chunkId: entry.chunk.chunkId,
       chunkText: entry.chunk.text,
-      embedding: entry.chunk.vector,
-      metadata: entry.chunk.metadata,
+      embedding: [...entry.chunk.vector],
+      metadata: structuredClone(entry.chunk.metadata),
       score: entry.score,
       source: entry.chunk.source,
       title: entry.chunk.title,
@@ -114,6 +121,7 @@ export const createInMemoryRAGStore = (
   };
 
   const queryLexical = async (input: RAGLexicalQueryInput) => {
+    checkLimit(input.topK);
     const filtered = chunks.filter((chunk) =>
       matchesFilter(chunk, input.filter),
     );
@@ -122,7 +130,7 @@ export const createInMemoryRAGStore = (
     return ranked.slice(0, input.topK).map(({ result, score }) => ({
       chunkId: result.chunkId,
       chunkText: result.text,
-      metadata: result.metadata,
+      metadata: structuredClone(result.metadata),
       score,
       source: result.source,
       title: result.title,
@@ -130,15 +138,20 @@ export const createInMemoryRAGStore = (
   };
 
   const upsert = async (input: RAGUpsertInput) => {
+    input.signal?.throwIfAborted();
     const next = await Promise.all(
       input.chunks.map(async (chunk) => ({
         ...chunk,
+        metadata: structuredClone(chunk.metadata),
         vector: chunk.embedding
           ? normalizeVector(chunk.embedding)
-          : normalizeVector(await embed({ text: chunk.text })),
+          : normalizeVector(
+              await embed({ text: chunk.text, signal: input.signal }),
+            ),
       })),
     );
 
+    input.signal?.throwIfAborted();
     for (const chunk of next) {
       storeChunk(chunk);
     }
